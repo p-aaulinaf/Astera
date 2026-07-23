@@ -1,0 +1,497 @@
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Colors } from '@/constants/colors';
+import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
+import { daysUntil, formatDateOnly, parseDateOnly, rollForwardIfPast, toCAD, toMonthlyCAD } from '@/lib/dates';
+import { convertExpiredTrials } from '@/lib/subscriptionMaintenance';
+import { supabase } from '@/lib/supabase';
+import { ProvinceCode, taxLabel, withTax } from '@/lib/taxRates';
+import { shared } from '@/styles/shared';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { FlatList, Image, Pressable, RefreshControl, SectionList, View } from 'react-native';
+
+type Subscription = {
+  id: string;
+  name: string;
+  cost: number;
+  currency: string;
+  frequency: string;
+  next_charge_date: string;
+  category: string;
+  domain: string | null;
+  is_trial: boolean;
+  trial_end_date: string | null;
+  last_charged_date: string | null;
+};
+
+const CATEGORY_COLORS: Record<string, string> = {
+  Streaming: Colors.chartGreen,
+  Sports: '#8E2A3B',
+  Music: Colors.chartTeal,
+  'Cloud Storage': '#5C7AA0',
+  'AI Tools': Colors.accent,
+  Productivity: '#4A7D63',
+  'Creative Software': '#B25A3E',
+  Gaming: '#3D5A80',
+  Fitness: '#6B9080',
+  'Food Delivery': '#C08552',
+  'Shopping & Memberships': '#8A7355',
+  Automotive: '#5D5A66',
+  Security: '#2E4756',
+  Learning: '#7A6C4F',
+  News: '#4A5859',
+  Finance: '#316C4D',
+  'Smart Home': '#3D8A95',
+  Dating: '#A85C6B',
+  'Website & Hosting': '#6B5B95',
+  Phone: '#8a7355',
+  Membership: '#4a7d63',
+  Software: '#3d8a95',
+  Shopping: '#8A7355',
+  Other: Colors.textSecondary,
+};
+
+function daysUntilCount(dateString: string): number {
+  const target = parseDateOnly(dateString);
+  const now = new Date();
+  target.setHours(0, 0, 0, 0);
+  now.setHours(0, 0, 0, 0);
+  return Math.round((target.getTime() - now.getTime()) / 86400000);
+}
+
+function initials(name: string) {
+  return name.trim().charAt(0).toUpperCase();
+}
+
+export default function SubscriptionsScreen() {
+  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [pausedSubscriptions, setPausedSubscriptions] = useState<Subscription[]>([]);
+  const [viewMode, setViewMode] = useState<'upcoming' | 'trials' | 'all'>('upcoming');
+  const [province, setProvince] = useState<ProvinceCode | null>(null);
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      setProvince((user?.user_metadata?.province as ProvinceCode) ?? null);
+    });
+  }, []);
+
+  async function loadSubscriptions() {
+    setLoading(true);
+    const { data, error } = await supabase
+      .from('subscriptions')
+      .select('*')
+      .eq('is_active', true)
+      .order('name', { ascending: true });
+
+    if (!error) {
+      const trialsConverted = await convertExpiredTrials(data ?? []);
+      // Correct any stale next_charge_date values to their real upcoming date before display
+      const corrected = trialsConverted.map((sub) => ({
+        ...sub,
+        next_charge_date: formatDateOnly(rollForwardIfPast(sub.next_charge_date, sub.frequency)),
+      }));
+      setSubscriptions(corrected);
+    }
+
+    const { data: pausedData } = await supabase
+      .from('subscriptions')
+      .select('*')
+      .eq('is_active', false)
+      .order('name', { ascending: true });
+    setPausedSubscriptions(pausedData ?? []);
+
+    setLoading(false);
+  }
+
+  async function resumeSubscription(sub: Subscription) {
+    const resumedDate = formatDateOnly(rollForwardIfPast(sub.next_charge_date, sub.frequency));
+    await supabase
+      .from('subscriptions')
+      .update({ is_active: true, next_charge_date: resumedDate })
+      .eq('id', sub.id);
+    loadSubscriptions();
+  }
+
+  useFocusEffect(
+    useCallback(() => {
+      loadSubscriptions();
+    }, [])
+  );
+
+  async function onRefresh() {
+    setRefreshing(true);
+    await loadSubscriptions();
+    setRefreshing(false);
+  }
+
+  const monthlyTotalPreTax = subscriptions.reduce(
+    (sum, sub) => sum + toMonthlyCAD(sub.cost, sub.frequency, sub.currency),
+    0
+  );
+  const monthlyTotal = withTax(monthlyTotalPreTax, province);
+
+  const nextPayment = subscriptions.length
+    ? subscriptions.reduce((soonest, sub) =>
+        parseDateOnly(sub.next_charge_date) < parseDateOnly(soonest.next_charge_date) ? sub : soonest
+      )
+    : null;
+
+  const upcomingSubscriptions = subscriptions
+    .filter((sub) => daysUntilCount(sub.next_charge_date) <= 7)
+    .sort((a, b) => parseDateOnly(a.next_charge_date).getTime() - parseDateOnly(b.next_charge_date).getTime());
+
+  const trialSubscriptions = subscriptions
+    .filter((sub) => sub.is_trial)
+    .sort((a, b) => parseDateOnly(a.next_charge_date).getTime() - parseDateOnly(b.next_charge_date).getTime());
+
+  const grouped: Record<string, Subscription[]> = {};
+  subscriptions.forEach((sub) => {
+    if (!grouped[sub.category]) grouped[sub.category] = [];
+    grouped[sub.category].push(sub);
+  });
+
+  const sections = Object.entries(grouped)
+    .sort((a, b) => b[1].length - a[1].length)
+    .map(([category, items]) => ({ title: category, data: items }));
+
+  function renderPausedSection() {
+    if (pausedSubscriptions.length === 0) return null;
+    return (
+      <View style={{ marginTop: Spacing.lg }}>
+        <ThemedText style={[shared.sectionLabel, { marginBottom: Spacing.sm }]}>
+          Paused ({pausedSubscriptions.length})
+        </ThemedText>
+        <View style={{ gap: Spacing.sm }}>
+          {pausedSubscriptions.map((sub) => (
+            <View key={sub.id} style={[shared.row, { opacity: 0.6 }]}>
+              <View style={{ flex: 1 }}>
+                <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
+                  {sub.name}
+                </ThemedText>
+                <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                  ${sub.cost.toFixed(2)} / {sub.frequency}
+                </ThemedText>
+              </View>
+              <Pressable
+                onPress={() => resumeSubscription(sub)}
+                style={{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: Radius.pill, backgroundColor: Colors.accent }}
+              >
+                <ThemedText style={{ color: Colors.white, fontSize: FontSize.small, fontWeight: FontWeight.semibold }}>
+                  Resume
+                </ThemedText>
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <ThemedView style={[shared.screen, { paddingBottom: 0 }]}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <View>
+          <ThemedText style={{ fontSize: 18, fontWeight: FontWeight.semibold, color: Colors.text }}>
+            Subscriptions
+          </ThemedText>
+          <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+            {subscriptions.length} active · ${monthlyTotal.toFixed(2)}/mo
+          </ThemedText>
+        </View>
+        <Pressable
+          style={[shared.buttonPrimary, { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm }]}
+          onPress={() => router.push('/subscription/add')}
+        >
+          <ThemedText style={shared.buttonPrimaryText}>+ Add</ThemedText>
+        </Pressable>
+      </View>
+
+      {nextPayment && (
+        <Pressable
+          style={[shared.card, { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginTop: Spacing.md }]}
+          onPress={() => router.push(`/subscription/${nextPayment.id}`)}
+        >
+          <View style={{ flex: 1 }}>
+            <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+              Next payment
+            </ThemedText>
+            <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
+              {nextPayment.name} · ${withTax(toCAD(nextPayment.cost, nextPayment.currency), province).toFixed(2)}
+            </ThemedText>
+          </View>
+          <View style={{ alignItems: 'flex-end' }}>
+            <ThemedText style={{ fontSize: FontSize.small, fontWeight: FontWeight.semibold, color: Colors.accent }}>
+              {daysUntil(nextPayment.next_charge_date)}
+            </ThemedText>
+            <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+              {parseDateOnly(nextPayment.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
+            </ThemedText>
+          </View>
+        </Pressable>
+      )}
+
+      {!loading && subscriptions.length === 0 && (
+        <ThemedText style={{ color: Colors.textSecondary, textAlign: 'center', marginTop: 40 }}>
+          No subscriptions yet. Tap + Add to get started.
+        </ThemedText>
+      )}
+
+      {subscriptions.length > 0 && (
+        <View
+          style={{
+            flexDirection: 'row',
+            backgroundColor: Colors.cardBorder,
+            borderRadius: Radius.md,
+            padding: 3,
+            marginTop: Spacing.md,
+          }}
+        >
+          {(['upcoming', 'trials', 'all'] as const).map((mode) => {
+            const isActive = viewMode === mode;
+            return (
+              <Pressable
+                key={mode}
+                onPress={() => setViewMode(mode)}
+                style={{
+                  flex: 1,
+                  paddingVertical: 8,
+                  borderRadius: Radius.md - 2,
+                  alignItems: 'center',
+                  backgroundColor: isActive ? Colors.cardBackground : 'transparent',
+                  shadowColor: '#000',
+                  shadowOffset: { width: 0, height: 1 },
+                  shadowOpacity: isActive ? 0.08 : 0,
+                  shadowRadius: 2,
+                  elevation: isActive ? 1 : 0,
+                }}
+              >
+                <ThemedText
+                  style={{
+                    color: isActive ? Colors.text : Colors.textSecondary,
+                    fontWeight: isActive ? FontWeight.semibold : FontWeight.regular,
+                    fontSize: FontSize.small,
+                  }}
+                >
+                  {mode === 'upcoming' ? 'Upcoming (7 days)' : mode === 'trials' ? `Trials${trialSubscriptions.length ? ` (${trialSubscriptions.length})` : ''}` : 'All subscriptions'}
+                </ThemedText>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+
+      {viewMode === 'upcoming' && subscriptions.length > 0 && upcomingSubscriptions.length === 0 && (
+        <ThemedText style={{ color: Colors.textSecondary, textAlign: 'center', marginTop: 40 }}>
+          Nothing due in the next 7 days.
+        </ThemedText>
+      )}
+
+      {viewMode === 'trials' && trialSubscriptions.length === 0 && (
+        <ThemedText style={{ color: Colors.textSecondary, textAlign: 'center', marginTop: 40 }}>
+          No active free trials right now.
+        </ThemedText>
+      )}
+
+      {viewMode === 'trials' ? (
+        <FlatList
+          data={trialSubscriptions}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={{ paddingTop: Spacing.lg, paddingBottom: Spacing.xl, gap: Spacing.sm }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}
+          renderItem={({ item }) => (
+            <Pressable onPress={() => router.push(`/subscription/${item.id}`)}>
+              <View style={[shared.row, { borderWidth: 1, borderColor: Colors.accent }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, flex: 1 }}>
+                  <View
+                    style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: 20,
+                      backgroundColor: item.domain ? Colors.cardBackground : CATEGORY_COLORS[item.category] ?? Colors.textSecondary,
+                      borderWidth: item.domain ? 0.5 : 0,
+                      borderColor: Colors.cardBorder,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {item.domain ? (
+                      <Image
+                        source={{ uri: `https://www.google.com/s2/favicons?domain=${item.domain}&sz=128` }}
+                        style={{ width: 24, height: 24 }}
+                        resizeMode="contain"
+                      />
+                    ) : (
+                      <ThemedText style={{ color: Colors.white, fontWeight: FontWeight.semibold, fontSize: FontSize.body }}>
+                        {initials(item.name)}
+                      </ThemedText>
+                    )}
+                  </View>
+                  <View style={{ gap: 2, flex: 1 }}>
+                    <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
+                      {item.name}
+                    </ThemedText>
+                    <ThemedText style={{ fontSize: FontSize.small, color: Colors.accent, fontWeight: FontWeight.semibold }}>
+                      Trial ends {daysUntil(item.next_charge_date)}
+                    </ThemedText>
+                  </View>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.accent }}>
+                    ${withTax(toCAD(item.cost, item.currency), province).toFixed(2)}
+                  </ThemedText>
+                  <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                    Converts {parseDateOnly(item.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
+                  </ThemedText>
+                </View>
+              </View>
+            </Pressable>
+          )}
+        />
+      ) : viewMode === 'upcoming' ? (
+        <FlatList
+          data={upcomingSubscriptions}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={{ paddingTop: Spacing.lg, paddingBottom: Spacing.xl, gap: Spacing.sm }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}
+          ListFooterComponent={renderPausedSection}
+          renderItem={({ item }) => (
+            <Pressable onPress={() => router.push(`/subscription/${item.id}`)}>
+              <View style={[shared.row]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, flex: 1 }}>
+                  <View
+                    style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: 20,
+                      backgroundColor: item.domain ? Colors.cardBackground : CATEGORY_COLORS[item.category] ?? Colors.textSecondary,
+                      borderWidth: item.domain ? 0.5 : 0,
+                      borderColor: Colors.cardBorder,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {item.domain ? (
+                      <Image
+                        source={{ uri: `https://www.google.com/s2/favicons?domain=${item.domain}&sz=128` }}
+                        style={{ width: 24, height: 24 }}
+                        resizeMode="contain"
+                      />
+                    ) : (
+                      <ThemedText style={{ color: Colors.white, fontWeight: FontWeight.semibold, fontSize: FontSize.body }}>
+                        {initials(item.name)}
+                      </ThemedText>
+                    )}
+                  </View>
+                  <View style={{ gap: 2, flex: 1 }}>
+                    <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
+                      {item.name}
+                    </ThemedText>
+                    <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                      {daysUntil(item.next_charge_date)}
+                    </ThemedText>
+                  </View>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.accent }}>
+                    ${withTax(toCAD(item.cost, item.currency), province).toFixed(2)}
+                  </ThemedText>
+                  <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                    {parseDateOnly(item.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
+                    {province ? ` · ${taxLabel(province)}` : ''}
+                  </ThemedText>
+                </View>
+              </View>
+            </Pressable>
+          )}
+        />
+      ) : (
+      <SectionList
+        sections={sections}
+        keyExtractor={(item) => item.id}
+        stickySectionHeadersEnabled={false}
+        contentContainerStyle={{ paddingTop: Spacing.lg, paddingBottom: Spacing.xl, gap: Spacing.xs }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}
+        ListFooterComponent={renderPausedSection}
+        renderSectionHeader={({ section }) => (
+          <ThemedText
+            style={{
+              fontSize: FontSize.small,
+              fontWeight: FontWeight.semibold,
+              color: Colors.textSecondary,
+              marginBottom: Spacing.sm,
+              marginTop: Spacing.md,
+            }}
+          >
+            {section.title}
+          </ThemedText>
+        )}
+        renderItem={({ item }) => (
+          <Pressable onPress={() => router.push(`/subscription/${item.id}`)}>
+            <View style={[shared.row, { marginBottom: Spacing.sm }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, flex: 1 }}>
+                <View
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 20,
+                    backgroundColor: item.domain ? Colors.cardBackground : CATEGORY_COLORS[item.category] ?? Colors.textSecondary,
+                    borderWidth: item.domain ? 0.5 : 0,
+                    borderColor: Colors.cardBorder,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {item.domain ? (
+                    <Image
+                      source={{ uri: `https://www.google.com/s2/favicons?domain=${item.domain}&sz=128` }}
+                      style={{ width: 24, height: 24 }}
+                      resizeMode="contain"
+                    />
+                  ) : (
+                    <ThemedText style={{ color: Colors.white, fontWeight: FontWeight.semibold, fontSize: FontSize.body }}>
+                      {initials(item.name)}
+                    </ThemedText>
+                  )}
+                </View>
+                <View style={{ gap: 2, flex: 1 }}>
+                  <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
+                    {item.name}
+                  </ThemedText>
+                  <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                    {daysUntil(item.next_charge_date)}
+                  </ThemedText>
+                  {item.last_charged_date && (() => {
+                    const chargedDate = parseDateOnly(item.last_charged_date);
+                    const daysAgo = Math.round((new Date().setHours(0, 0, 0, 0) - chargedDate.getTime()) / 86400000);
+                    if (daysAgo < 0 || daysAgo > 7) return null;
+                    return (
+                      <ThemedText style={{ fontSize: 11, color: Colors.success, fontWeight: FontWeight.semibold }}>
+                        Charged {daysAgo === 0 ? 'today' : daysAgo === 1 ? 'yesterday' : `${daysAgo}d ago`}
+                      </ThemedText>
+                    );
+                  })()}
+                </View>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.accent }}>
+                  ${withTax(toCAD(item.cost, item.currency), province).toFixed(2)}
+                </ThemedText>
+                <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                  {parseDateOnly(item.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
+                  {province ? ` · ${taxLabel(province)}` : ''}
+                </ThemedText>
+              </View>
+            </View>
+          </Pressable>
+        )}
+      />
+      )}
+    </ThemedView>
+  );
+}
