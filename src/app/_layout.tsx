@@ -11,6 +11,7 @@ import {
 import type { Session } from '@supabase/supabase-js';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 export default function RootLayout() {
   const [session, setSession] = useState<Session | null>(null);
@@ -56,13 +57,15 @@ export default function RootLayout() {
   if (loading || !fontsLoaded) return null;
 
   return (
-    <Stack screenOptions={{ headerShown: false, headerBackButtonDisplayMode: 'minimal' }}>
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-      {/* Both of these render their own in-page header (back arrow + title),
-          so the native Stack header stays off to avoid a duplicate header bar. */}
-      <Stack.Screen name="subscription/add" options={{ headerShown: false, presentation: 'modal' }} />
-      <Stack.Screen name="subscription/[id]" options={{ headerShown: false }} />
-    </Stack>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <Stack screenOptions={{ headerShown: false, headerBackButtonDisplayMode: 'minimal' }}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+        {/* Both of these render their own in-page header (back arrow + title),
+            so the native Stack header stays off to avoid a duplicate header bar. */}
+        <Stack.Screen name="subscription/add" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="subscription/[id]" options={{ headerShown: false }} />
+      </Stack>
+    </GestureHandlerRootView>
   );
 }

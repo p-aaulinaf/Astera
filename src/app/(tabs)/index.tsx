@@ -59,6 +59,33 @@ function getGreeting() {
   return 'Good evening';
 }
 
+// Tells the person what actually matters right now, instead of leading with
+// raw numbers -- "you have one payment today" beats a stat card as the very
+// first thing you read.
+function getContextualMessage(activeSubscriptions: { next_charge_date: string }[]): string {
+  if (activeSubscriptions.length === 0) {
+    return 'Add your first subscription to get started.';
+  }
+
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+
+  const daysUntilList = activeSubscriptions.map((sub) => {
+    const target = parseDateOnly(sub.next_charge_date);
+    return Math.round((target.getTime() - now.getTime()) / 86400000);
+  });
+
+  const dueToday = daysUntilList.filter((d) => d === 0).length;
+  const dueThisWeek = daysUntilList.filter((d) => d >= 0 && d <= 7).length;
+  const soonest = Math.min(...daysUntilList.filter((d) => d >= 0));
+
+  if (dueToday === 1) return 'You have one payment today.';
+  if (dueToday > 1) return `You have ${dueToday} payments today.`;
+  if (dueThisWeek >= 3) return `Heads up — ${dueThisWeek} subscriptions renew this week.`;
+  if (Number.isFinite(soonest)) return `You're all caught up. Next payment in ${soonest} day${soonest === 1 ? '' : 's'}.`;
+  return "You're all caught up.";
+}
+
 export default function DashboardScreen() {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [firstName, setFirstName] = useState('');
@@ -164,9 +191,14 @@ export default function DashboardScreen() {
         contentContainerStyle={{ padding: Spacing.xl, gap: 24, paddingBottom: 60 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}
       >
-        <ThemedText type="title" style={{ color: Colors.text, fontSize: 26 }}>
-          {getGreeting()}{firstName ? `, ${firstName}` : ''}
-        </ThemedText>
+        <View>
+          <ThemedText type="title" style={{ color: Colors.text, fontSize: 26 }}>
+            {getGreeting()}{firstName ? `, ${firstName}` : ''}
+          </ThemedText>
+          <ThemedText style={{ color: Colors.textSecondary, fontSize: FontSize.input, marginTop: 4 }}>
+            {getContextualMessage(billableSubscriptions)}
+          </ThemedText>
+        </View>
 
         <View style={[shared.card, { paddingVertical: 24, gap: 4 }]}>
           <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>

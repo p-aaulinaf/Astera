@@ -10,7 +10,7 @@ import { shared } from '@/styles/shared';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Image, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Alert, Image, Linking, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const FREQUENCIES = ['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'] as const;
@@ -39,6 +39,7 @@ export default function EditSubscriptionScreen() {
   const [nextChargeDate, setNextChargeDate] = useState<Date>(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [domain, setDomain] = useState<string | null>(null);
+  const [cancelUrl, setCancelUrl] = useState<string | null>(null);
   const [lastChargedDate, setLastChargedDate] = useState<string | null>(null);
   const [notificationId, setNotificationId] = useState<string | null>(null);
   const [availableTiers, setAvailableTiers] = useState<PriceTier[] | null>(null);
@@ -57,6 +58,7 @@ export default function EditSubscriptionScreen() {
         setCategory(data.category);
         setNextChargeDate(parseDateOnly(data.next_charge_date));
         setDomain(data.domain ?? null);
+        setCancelUrl(data.cancel_url ?? null);
         setCurrency(data.currency ?? 'CAD');
         setLastChargedDate(data.last_charged_date ?? null);
         setNotificationId(data.notification_id ?? null);
@@ -163,6 +165,12 @@ export default function EditSubscriptionScreen() {
       return;
     }
     router.back();
+  }
+
+  function handleOpenCancelLink() {
+    if (cancelUrl) {
+      Linking.openURL(cancelUrl);
+    }
   }
 
   function confirmDelete() {
@@ -281,6 +289,17 @@ export default function EditSubscriptionScreen() {
             </View>
           </View>
         </View>
+
+        {cancelUrl && (
+          <Pressable
+            style={[shared.card, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.sm }]}
+            onPress={handleOpenCancelLink}
+          >
+            <ThemedText style={{ color: Colors.alert, fontWeight: FontWeight.semibold }}>
+              Cancel this subscription ↗
+            </ThemedText>
+          </Pressable>
+        )}
 
         <View style={[shared.card, { gap: Spacing.md }]}>
           {!domain && (

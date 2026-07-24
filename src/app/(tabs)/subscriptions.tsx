@@ -1,15 +1,17 @@
+import { SwipeableSubscriptionRow } from '@/components/swipeable-row';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Colors } from '@/constants/colors';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { daysUntil, formatDateOnly, parseDateOnly, rollForwardIfPast, toCAD, toMonthlyCAD } from '@/lib/dates';
+import { cancelReminder } from '@/lib/notifications';
 import { convertExpiredTrials } from '@/lib/subscriptionMaintenance';
 import { supabase } from '@/lib/supabase';
 import { ProvinceCode, taxLabel, withTax } from '@/lib/taxRates';
 import { shared } from '@/styles/shared';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { FlatList, Image, Pressable, RefreshControl, SectionList, View } from 'react-native';
+import { Alert, FlatList, Image, Pressable, RefreshControl, SectionList, View } from 'react-native';
 
 type Subscription = {
   id: string;
@@ -23,6 +25,7 @@ type Subscription = {
   is_trial: boolean;
   trial_end_date: string | null;
   last_charged_date: string | null;
+  notification_id: string | null;
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -104,6 +107,32 @@ export default function SubscriptionsScreen() {
     setPausedSubscriptions(pausedData ?? []);
 
     setLoading(false);
+  }
+
+  async function quickPause(sub: Subscription) {
+    if (sub.notification_id) {
+      await cancelReminder(sub.notification_id);
+    }
+    await supabase
+      .from('subscriptions')
+      .update({ is_active: false, notification_id: null })
+      .eq('id', sub.id);
+    loadSubscriptions();
+  }
+
+  function confirmQuickDelete(sub: Subscription) {
+    Alert.alert('Delete subscription?', `Permanently remove ${sub.name} and its history? This can't be undone.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => quickDelete(sub) },
+    ]);
+  }
+
+  async function quickDelete(sub: Subscription) {
+    if (sub.notification_id) {
+      await cancelReminder(sub.notification_id);
+    }
+    await supabase.from('subscriptions').delete().eq('id', sub.id);
+    loadSubscriptions();
   }
 
   async function resumeSubscription(sub: Subscription) {
@@ -192,21 +221,13 @@ export default function SubscriptionsScreen() {
 
   return (
     <ThemedView style={[shared.screen, { paddingBottom: 0 }]}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <View>
-          <ThemedText style={{ fontSize: 18, fontWeight: FontWeight.semibold, color: Colors.text }}>
-            Subscriptions
-          </ThemedText>
-          <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-            {subscriptions.length} active · ${monthlyTotal.toFixed(2)}/mo
-          </ThemedText>
-        </View>
-        <Pressable
-          style={[shared.buttonPrimary, { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm }]}
-          onPress={() => router.push('/subscription/add')}
-        >
-          <ThemedText style={shared.buttonPrimaryText}>+ Add</ThemedText>
-        </Pressable>
+      <View>
+        <ThemedText style={{ fontSize: 18, fontWeight: FontWeight.semibold, color: Colors.text }}>
+          Subscriptions
+        </ThemedText>
+        <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+          {subscriptions.length} active · ${monthlyTotal.toFixed(2)}/mo
+        </ThemedText>
       </View>
 
       {nextPayment && (
@@ -302,53 +323,55 @@ export default function SubscriptionsScreen() {
           contentContainerStyle={{ paddingTop: Spacing.lg, paddingBottom: Spacing.xl, gap: Spacing.sm }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}
           renderItem={({ item }) => (
-            <Pressable onPress={() => router.push(`/subscription/${item.id}`)}>
-              <View style={[shared.row, { borderWidth: 1, borderColor: Colors.accent }]}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, flex: 1 }}>
-                  <View
-                    style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: 20,
-                      backgroundColor: item.domain ? Colors.cardBackground : CATEGORY_COLORS[item.category] ?? Colors.textSecondary,
-                      borderWidth: item.domain ? 0.5 : 0,
-                      borderColor: Colors.cardBorder,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    {item.domain ? (
-                      <Image
-                        source={{ uri: `https://www.google.com/s2/favicons?domain=${item.domain}&sz=128` }}
-                        style={{ width: 24, height: 24 }}
-                        resizeMode="contain"
-                      />
-                    ) : (
-                      <ThemedText style={{ color: Colors.white, fontWeight: FontWeight.semibold, fontSize: FontSize.body }}>
-                        {initials(item.name)}
+            <SwipeableSubscriptionRow onDelete={() => confirmQuickDelete(item)}>
+              <Pressable onPress={() => router.push(`/subscription/${item.id}`)}>
+                <View style={[shared.row, { borderWidth: 1, borderColor: Colors.accent }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, flex: 1 }}>
+                    <View
+                      style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: 20,
+                        backgroundColor: item.domain ? Colors.cardBackground : CATEGORY_COLORS[item.category] ?? Colors.textSecondary,
+                        borderWidth: item.domain ? 0.5 : 0,
+                        borderColor: Colors.cardBorder,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {item.domain ? (
+                        <Image
+                          source={{ uri: `https://www.google.com/s2/favicons?domain=${item.domain}&sz=128` }}
+                          style={{ width: 24, height: 24 }}
+                          resizeMode="contain"
+                        />
+                      ) : (
+                        <ThemedText style={{ color: Colors.white, fontWeight: FontWeight.semibold, fontSize: FontSize.body }}>
+                          {initials(item.name)}
+                        </ThemedText>
+                      )}
+                    </View>
+                    <View style={{ gap: 2, flex: 1 }}>
+                      <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
+                        {item.name}
                       </ThemedText>
-                    )}
+                      <ThemedText style={{ fontSize: FontSize.small, color: Colors.accent, fontWeight: FontWeight.semibold }}>
+                        Trial ends {daysUntil(item.next_charge_date)}
+                      </ThemedText>
+                    </View>
                   </View>
-                  <View style={{ gap: 2, flex: 1 }}>
-                    <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
-                      {item.name}
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.accent }}>
+                      ${withTax(toCAD(item.cost, item.currency), province).toFixed(2)}
                     </ThemedText>
-                    <ThemedText style={{ fontSize: FontSize.small, color: Colors.accent, fontWeight: FontWeight.semibold }}>
-                      Trial ends {daysUntil(item.next_charge_date)}
+                    <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                      Converts {parseDateOnly(item.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
                     </ThemedText>
                   </View>
                 </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.accent }}>
-                    ${withTax(toCAD(item.cost, item.currency), province).toFixed(2)}
-                  </ThemedText>
-                  <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-                    Converts {parseDateOnly(item.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
-                  </ThemedText>
-                </View>
-              </View>
-            </Pressable>
+              </Pressable>
+            </SwipeableSubscriptionRow>
           )}
         />
       ) : viewMode === 'upcoming' ? (
@@ -359,8 +382,83 @@ export default function SubscriptionsScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}
           ListFooterComponent={renderPausedSection}
           renderItem={({ item }) => (
+            <SwipeableSubscriptionRow onPause={() => quickPause(item)} onDelete={() => confirmQuickDelete(item)}>
+              <Pressable onPress={() => router.push(`/subscription/${item.id}`)}>
+                <View style={[shared.row]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, flex: 1 }}>
+                    <View
+                      style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: 20,
+                        backgroundColor: item.domain ? Colors.cardBackground : CATEGORY_COLORS[item.category] ?? Colors.textSecondary,
+                        borderWidth: item.domain ? 0.5 : 0,
+                        borderColor: Colors.cardBorder,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {item.domain ? (
+                        <Image
+                          source={{ uri: `https://www.google.com/s2/favicons?domain=${item.domain}&sz=128` }}
+                          style={{ width: 24, height: 24 }}
+                          resizeMode="contain"
+                        />
+                      ) : (
+                        <ThemedText style={{ color: Colors.white, fontWeight: FontWeight.semibold, fontSize: FontSize.body }}>
+                          {initials(item.name)}
+                        </ThemedText>
+                      )}
+                    </View>
+                    <View style={{ gap: 2, flex: 1 }}>
+                      <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
+                        {item.name}
+                      </ThemedText>
+                      <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                        {daysUntil(item.next_charge_date)}
+                      </ThemedText>
+                    </View>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.accent }}>
+                      ${withTax(toCAD(item.cost, item.currency), province).toFixed(2)}
+                    </ThemedText>
+                    <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                      {parseDateOnly(item.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
+                      {province ? ` · ${taxLabel(province)}` : ''}
+                    </ThemedText>
+                  </View>
+                </View>
+              </Pressable>
+            </SwipeableSubscriptionRow>
+          )}
+        />
+      ) : (
+      <SectionList
+        sections={sections}
+        keyExtractor={(item) => item.id}
+        stickySectionHeadersEnabled={false}
+        contentContainerStyle={{ paddingTop: Spacing.lg, paddingBottom: Spacing.xl, gap: Spacing.xs }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}
+        ListFooterComponent={renderPausedSection}
+        renderSectionHeader={({ section }) => (
+          <ThemedText
+            style={{
+              fontSize: FontSize.small,
+              fontWeight: FontWeight.semibold,
+              color: Colors.textSecondary,
+              marginBottom: Spacing.sm,
+              marginTop: Spacing.md,
+            }}
+          >
+            {section.title}
+          </ThemedText>
+        )}
+        renderItem={({ item }) => (
+          <SwipeableSubscriptionRow onPause={() => quickPause(item)} onDelete={() => confirmQuickDelete(item)}>
             <Pressable onPress={() => router.push(`/subscription/${item.id}`)}>
-              <View style={[shared.row]}>
+              <View style={[shared.row, { marginBottom: Spacing.sm }]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, flex: 1 }}>
                   <View
                     style={{
@@ -394,6 +492,16 @@ export default function SubscriptionsScreen() {
                     <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
                       {daysUntil(item.next_charge_date)}
                     </ThemedText>
+                    {item.last_charged_date && (() => {
+                      const chargedDate = parseDateOnly(item.last_charged_date);
+                      const daysAgo = Math.round((new Date().setHours(0, 0, 0, 0) - chargedDate.getTime()) / 86400000);
+                      if (daysAgo < 0 || daysAgo > 7) return null;
+                      return (
+                        <ThemedText style={{ fontSize: 11, color: Colors.success, fontWeight: FontWeight.semibold }}>
+                          Charged {daysAgo === 0 ? 'today' : daysAgo === 1 ? 'yesterday' : `${daysAgo}d ago`}
+                        </ThemedText>
+                      );
+                    })()}
                   </View>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
@@ -407,91 +515,32 @@ export default function SubscriptionsScreen() {
                 </View>
               </View>
             </Pressable>
-          )}
-        />
-      ) : (
-      <SectionList
-        sections={sections}
-        keyExtractor={(item) => item.id}
-        stickySectionHeadersEnabled={false}
-        contentContainerStyle={{ paddingTop: Spacing.lg, paddingBottom: Spacing.xl, gap: Spacing.xs }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}
-        ListFooterComponent={renderPausedSection}
-        renderSectionHeader={({ section }) => (
-          <ThemedText
-            style={{
-              fontSize: FontSize.small,
-              fontWeight: FontWeight.semibold,
-              color: Colors.textSecondary,
-              marginBottom: Spacing.sm,
-              marginTop: Spacing.md,
-            }}
-          >
-            {section.title}
-          </ThemedText>
-        )}
-        renderItem={({ item }) => (
-          <Pressable onPress={() => router.push(`/subscription/${item.id}`)}>
-            <View style={[shared.row, { marginBottom: Spacing.sm }]}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, flex: 1 }}>
-                <View
-                  style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 20,
-                    backgroundColor: item.domain ? Colors.cardBackground : CATEGORY_COLORS[item.category] ?? Colors.textSecondary,
-                    borderWidth: item.domain ? 0.5 : 0,
-                    borderColor: Colors.cardBorder,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    overflow: 'hidden',
-                  }}
-                >
-                  {item.domain ? (
-                    <Image
-                      source={{ uri: `https://www.google.com/s2/favicons?domain=${item.domain}&sz=128` }}
-                      style={{ width: 24, height: 24 }}
-                      resizeMode="contain"
-                    />
-                  ) : (
-                    <ThemedText style={{ color: Colors.white, fontWeight: FontWeight.semibold, fontSize: FontSize.body }}>
-                      {initials(item.name)}
-                    </ThemedText>
-                  )}
-                </View>
-                <View style={{ gap: 2, flex: 1 }}>
-                  <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
-                    {item.name}
-                  </ThemedText>
-                  <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-                    {daysUntil(item.next_charge_date)}
-                  </ThemedText>
-                  {item.last_charged_date && (() => {
-                    const chargedDate = parseDateOnly(item.last_charged_date);
-                    const daysAgo = Math.round((new Date().setHours(0, 0, 0, 0) - chargedDate.getTime()) / 86400000);
-                    if (daysAgo < 0 || daysAgo > 7) return null;
-                    return (
-                      <ThemedText style={{ fontSize: 11, color: Colors.success, fontWeight: FontWeight.semibold }}>
-                        Charged {daysAgo === 0 ? 'today' : daysAgo === 1 ? 'yesterday' : `${daysAgo}d ago`}
-                      </ThemedText>
-                    );
-                  })()}
-                </View>
-              </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.accent }}>
-                  ${withTax(toCAD(item.cost, item.currency), province).toFixed(2)}
-                </ThemedText>
-                <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-                  {parseDateOnly(item.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
-                  {province ? ` · ${taxLabel(province)}` : ''}
-                </ThemedText>
-              </View>
-            </View>
-          </Pressable>
+          </SwipeableSubscriptionRow>
         )}
       />
       )}
+
+      <Pressable
+        onPress={() => router.push('/subscription/add')}
+        style={{
+          position: 'absolute',
+          bottom: Spacing.xl,
+          right: Spacing.xl,
+          width: 56,
+          height: 56,
+          borderRadius: 28,
+          backgroundColor: Colors.accent,
+          alignItems: 'center',
+          justifyContent: 'center',
+          shadowColor: '#000',
+          shadowOffset: { width: 0, height: 3 },
+          shadowOpacity: 0.2,
+          shadowRadius: 6,
+          elevation: 5,
+        }}
+      >
+        <ThemedText style={{ color: Colors.white, fontSize: 28, lineHeight: 30 }}>+</ThemedText>
+      </Pressable>
     </ThemedView>
   );
 }
