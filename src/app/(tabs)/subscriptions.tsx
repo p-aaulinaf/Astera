@@ -8,11 +8,13 @@ import { cancelReminder } from '@/lib/notifications';
 import { getLocalLogoAsset, getLogoOverrideColor } from '@/lib/subscriptionIcons';
 import { convertExpiredTrials } from '@/lib/subscriptionMaintenance';
 import { supabase } from '@/lib/supabase';
-import { ProvinceCode, taxLabel, withTax } from '@/lib/taxRates';
+import { ProvinceCode, withTax } from '@/lib/taxRates';
 import { shared } from '@/styles/shared';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, FlatList, Image, Pressable, RefreshControl, SectionList, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type Subscription = {
   id: string;
@@ -69,6 +71,7 @@ function initials(name: string) {
 }
 
 export default function SubscriptionsScreen() {
+  const insets = useSafeAreaInsets();
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -221,13 +224,26 @@ export default function SubscriptionsScreen() {
   }
 
   return (
-    <ThemedView style={[shared.screen, { paddingBottom: 0 }]}>
+    <ThemedView style={{ flex: 1, backgroundColor: Colors.background }}>
+      <LinearGradient
+        colors={['#F2DDC4', '#F7E7D8', '#FBF3EC', 'rgba(251, 243, 236, 0)']}
+        locations={[0, 0.3, 0.65, 1]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '36%' }}
+        pointerEvents="none"
+      />
+      <View style={[shared.screen, { paddingBottom: 0, paddingTop: insets.top + Spacing.md, backgroundColor: 'transparent' }]}>
       <View>
-        <ThemedText style={{ fontSize: 18, fontWeight: FontWeight.semibold, color: Colors.text }}>
+        <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
           Subscriptions
         </ThemedText>
-        <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-          {subscriptions.length} active · ${monthlyTotal.toFixed(2)}/mo
+        <ThemedText style={{ fontSize: 32, fontWeight: FontWeight.bold, lineHeight: 38, color: Colors.accent }}>
+          ${monthlyTotal.toFixed(2)}
+          <ThemedText style={{ fontSize: 15, fontWeight: FontWeight.regular, color: Colors.text }}> /mo</ThemedText>
+        </ThemedText>
+        <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, marginTop: 2 }}>
+          {subscriptions.length} active{trialSubscriptions.length ? ` · ${trialSubscriptions.length} trial${trialSubscriptions.length === 1 ? '' : 's'}` : ''}
         </ThemedText>
       </View>
 
@@ -244,13 +260,16 @@ export default function SubscriptionsScreen() {
               {nextPayment.name} · ${withTax(toCAD(nextPayment.cost, nextPayment.currency), province).toFixed(2)}
             </ThemedText>
           </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <ThemedText style={{ fontSize: FontSize.small, fontWeight: FontWeight.semibold, color: Colors.accent }}>
-              {daysUntil(nextPayment.next_charge_date)}
-            </ThemedText>
-            <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-              {parseDateOnly(nextPayment.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
-            </ThemedText>
+          <View style={{ alignItems: 'flex-end', flexDirection: 'row', gap: 4 }}>
+            <View style={{ alignItems: 'flex-end', minWidth: 78 }}>
+              <ThemedText style={{ fontSize: FontSize.small, fontWeight: FontWeight.semibold, color: Colors.accent }}>
+                {daysUntil(nextPayment.next_charge_date)}
+              </ThemedText>
+              <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                {parseDateOnly(nextPayment.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
+              </ThemedText>
+            </View>
+            <ThemedText style={{ fontSize: 18, color: Colors.textSecondary, marginLeft: 2 }}>›</ThemedText>
           </View>
         </Pressable>
       )}
@@ -265,9 +284,8 @@ export default function SubscriptionsScreen() {
         <View
           style={{
             flexDirection: 'row',
-            backgroundColor: Colors.cardBorder,
-            borderRadius: Radius.md,
-            padding: 3,
+            borderBottomWidth: 1,
+            borderBottomColor: Colors.cardBorder,
             marginTop: Spacing.md,
           }}
         >
@@ -279,15 +297,12 @@ export default function SubscriptionsScreen() {
                 onPress={() => setViewMode(mode)}
                 style={{
                   flex: 1,
-                  paddingVertical: 8,
-                  borderRadius: Radius.md - 2,
+                  paddingVertical: 10,
+                  paddingHorizontal: Spacing.sm,
                   alignItems: 'center',
-                  backgroundColor: isActive ? Colors.cardBackground : 'transparent',
-                  shadowColor: '#000',
-                  shadowOffset: { width: 0, height: 1 },
-                  shadowOpacity: isActive ? 0.08 : 0,
-                  shadowRadius: 2,
-                  elevation: isActive ? 1 : 0,
+                  borderBottomWidth: 2,
+                  borderBottomColor: isActive ? Colors.accent : 'transparent',
+                  marginBottom: -1,
                 }}
               >
                 <ThemedText
@@ -297,7 +312,7 @@ export default function SubscriptionsScreen() {
                     fontSize: FontSize.small,
                   }}
                 >
-                  {mode === 'upcoming' ? 'Upcoming (7 days)' : mode === 'trials' ? `Trials${trialSubscriptions.length ? ` (${trialSubscriptions.length})` : ''}` : 'All subscriptions'}
+                  {mode === 'upcoming' ? 'Upcoming' : mode === 'trials' ? `Trials${trialSubscriptions.length ? ` (${trialSubscriptions.length})` : ''}` : 'All'}
                 </ThemedText>
               </Pressable>
             );
@@ -347,7 +362,7 @@ export default function SubscriptionsScreen() {
                         <Image
                           source={{ uri: `https://www.google.com/s2/favicons?domain=${item.domain}&sz=128` }}
                           style={{ width: 40, height: 40 }}
-                          resizeMode="contain"
+                          resizeMode="cover"
                         />
                       ) : (
                         <ThemedText style={{ color: Colors.white, fontWeight: FontWeight.semibold, fontSize: FontSize.body }}>
@@ -356,7 +371,7 @@ export default function SubscriptionsScreen() {
                       )}
                     </View>
                     <View style={{ gap: 2, flex: 1 }}>
-                      <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
+                      <ThemedText numberOfLines={1} style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
                         {item.name}
                       </ThemedText>
                       <ThemedText style={{ fontSize: FontSize.small, color: Colors.accent, fontWeight: FontWeight.semibold }}>
@@ -364,8 +379,8 @@ export default function SubscriptionsScreen() {
                       </ThemedText>
                     </View>
                   </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.accent }}>
+                  <View style={{ alignItems: 'flex-end', minWidth: 78 }}>
+                    <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.regular, color: Colors.text }}>
                       ${withTax(toCAD(item.cost, item.currency), province).toFixed(2)}
                     </ThemedText>
                     <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
@@ -408,7 +423,7 @@ export default function SubscriptionsScreen() {
                         <Image
                           source={{ uri: `https://www.google.com/s2/favicons?domain=${item.domain}&sz=128` }}
                           style={{ width: 40, height: 40 }}
-                          resizeMode="contain"
+                          resizeMode="cover"
                         />
                       ) : (
                         <ThemedText style={{ color: Colors.white, fontWeight: FontWeight.semibold, fontSize: FontSize.body }}>
@@ -417,7 +432,7 @@ export default function SubscriptionsScreen() {
                       )}
                     </View>
                     <View style={{ gap: 2, flex: 1 }}>
-                      <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
+                      <ThemedText numberOfLines={1} style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
                         {item.name}
                       </ThemedText>
                       <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
@@ -425,13 +440,12 @@ export default function SubscriptionsScreen() {
                       </ThemedText>
                     </View>
                   </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.accent }}>
+                  <View style={{ alignItems: 'flex-end', minWidth: 78 }}>
+                    <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.regular, color: Colors.text }}>
                       ${withTax(toCAD(item.cost, item.currency), province).toFixed(2)}
                     </ThemedText>
                     <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
                       {parseDateOnly(item.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
-                      {province ? ` · ${taxLabel(province)}` : ''}
                     </ThemedText>
                   </View>
                 </View>
@@ -484,7 +498,7 @@ export default function SubscriptionsScreen() {
                       <Image
                         source={{ uri: `https://www.google.com/s2/favicons?domain=${item.domain}&sz=128` }}
                         style={{ width: 40, height: 40 }}
-                        resizeMode="contain"
+                        resizeMode="cover"
                       />
                     ) : (
                       <ThemedText style={{ color: Colors.white, fontWeight: FontWeight.semibold, fontSize: FontSize.body }}>
@@ -493,7 +507,7 @@ export default function SubscriptionsScreen() {
                     )}
                   </View>
                   <View style={{ gap: 2, flex: 1 }}>
-                    <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
+                    <ThemedText numberOfLines={1} style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
                       {item.name}
                     </ThemedText>
                     <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
@@ -511,13 +525,12 @@ export default function SubscriptionsScreen() {
                     })()}
                   </View>
                 </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.accent }}>
+                <View style={{ alignItems: 'flex-end', minWidth: 78 }}>
+                  <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.regular, color: Colors.text }}>
                     ${withTax(toCAD(item.cost, item.currency), province).toFixed(2)}
                   </ThemedText>
                   <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
                     {parseDateOnly(item.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
-                    {province ? ` · ${taxLabel(province)}` : ''}
                   </ThemedText>
                 </View>
               </View>
@@ -526,6 +539,7 @@ export default function SubscriptionsScreen() {
         )}
       />
       )}
+      </View>
 
       <Pressable
         onPress={() => router.push('/subscription/add')}
@@ -533,9 +547,9 @@ export default function SubscriptionsScreen() {
           position: 'absolute',
           bottom: Spacing.xl,
           right: Spacing.xl,
-          width: 56,
-          height: 56,
-          borderRadius: 28,
+          width: 50,
+          height: 50,
+          borderRadius: 25,
           backgroundColor: Colors.accent,
           alignItems: 'center',
           justifyContent: 'center',
@@ -546,7 +560,7 @@ export default function SubscriptionsScreen() {
           elevation: 5,
         }}
       >
-        <ThemedText style={{ color: Colors.white, fontSize: 28, lineHeight: 30 }}>+</ThemedText>
+        <ThemedText style={{ color: Colors.white, fontSize: 25, lineHeight: 27 }}>+</ThemedText>
       </Pressable>
     </ThemedView>
   );

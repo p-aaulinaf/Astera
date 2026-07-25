@@ -20,12 +20,12 @@ function initials(name: string) {
   return name.trim().charAt(0).toUpperCase();
 }
 
-function daysSince(dateString: string): number {
-  const past = parseDateOnly(dateString);
-  const now = new Date();
-  past.setHours(0, 0, 0, 0);
-  now.setHours(0, 0, 0, 0);
-  return Math.round((now.getTime() - past.getTime()) / 86400000);
+function freqSuffix(frequency: string): string {
+  if (frequency === 'weekly') return 'wk';
+  if (frequency === 'biweekly') return '2wk';
+  if (frequency === 'quarterly') return 'qtr';
+  if (frequency === 'yearly') return 'yr';
+  return 'mo';
 }
 
 export default function EditSubscriptionScreen() {
@@ -256,12 +256,12 @@ export default function EditSubscriptionScreen() {
         contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: 100, gap: Spacing.md }}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={[shared.card, { flexDirection: 'row', alignItems: 'center', gap: Spacing.md }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingHorizontal: Spacing.xs }}>
           <View
             style={{
-              width: 44,
-              height: 44,
-              borderRadius: 22,
+              width: 48,
+              height: 48,
+              borderRadius: 24,
               backgroundColor: getLocalLogoAsset(name) ? Colors.white : (domain && !getLogoOverrideColor(name)) ? Colors.white : (getLogoOverrideColor(name) ?? Colors.accent),
               borderWidth: (getLocalLogoAsset(name) || (domain && !getLogoOverrideColor(name))) ? 0.5 : 0,
               borderColor: Colors.cardBorder,
@@ -270,12 +270,12 @@ export default function EditSubscriptionScreen() {
             }}
           >
             {getLocalLogoAsset(name) ? (
-              <Image source={getLocalLogoAsset(name)!} style={{ width: 44 * 0.68, height: 44 * 0.68 }} resizeMode="contain" />
+              <Image source={getLocalLogoAsset(name)!} style={{ width: 48 * 0.68, height: 48 * 0.68 }} resizeMode="contain" />
             ) : (domain && !getLogoOverrideColor(name)) ? (
               <Image
                 source={{ uri: `https://www.google.com/s2/favicons?domain=${domain}&sz=128` }}
-                style={{ width: 44, height: 44 }}
-                resizeMode="contain"
+                style={{ width: 48, height: 48 }}
+                resizeMode="cover"
               />
             ) : (
               <ThemedText style={{ color: Colors.white, fontWeight: FontWeight.semibold }}>
@@ -283,21 +283,32 @@ export default function EditSubscriptionScreen() {
               </ThemedText>
             )}
           </View>
-          <View style={{ flex: 1 }}>
-            <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <ThemedText style={{ fontSize: 20, fontWeight: FontWeight.bold, color: Colors.text }}>
               {name}
             </ThemedText>
-            <View
-              style={{
-                alignSelf: 'flex-start',
-                backgroundColor: '#f3e6d8',
-                paddingHorizontal: 8,
-                paddingVertical: 2,
-                borderRadius: 10,
-                marginTop: 2,
-              }}
-            >
-              <ThemedText style={{ fontSize: 11, color: Colors.accent }}>{category}</ThemedText>
+            {cost ? (
+              <ThemedText style={{ fontSize: 22, fontWeight: FontWeight.bold, color: Colors.accent }}>
+                ${parseFloat(cost).toFixed(2)}
+                <ThemedText style={{ fontSize: 13, fontWeight: FontWeight.regular, color: Colors.textSecondary }}>
+                  {' '}/{freqSuffix(frequency)}
+                </ThemedText>
+              </ThemedText>
+            ) : null}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+              <View
+                style={{
+                  backgroundColor: '#f3e6d8',
+                  paddingHorizontal: 8,
+                  paddingVertical: 2,
+                  borderRadius: 10,
+                }}
+              >
+                <ThemedText style={{ fontSize: 11, color: Colors.accent }}>{category}</ThemedText>
+              </View>
+              <ThemedText style={{ fontSize: 12, color: Colors.textSecondary }}>
+                · Renews {parseDateOnly(formatDateOnly(nextChargeDate)).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
+              </ThemedText>
             </View>
           </View>
         </View>
@@ -341,17 +352,25 @@ export default function EditSubscriptionScreen() {
                         flexDirection: 'row',
                         justifyContent: 'space-between',
                         alignItems: 'center',
-                        padding: Spacing.md,
+                        paddingVertical: 10,
+                        paddingHorizontal: Spacing.md,
                         borderRadius: Radius.sm,
-                        backgroundColor: isSelected ? Colors.accent : Colors.background,
+                        backgroundColor: isSelected ? '#F5E8DF' : Colors.background,
+                        borderWidth: isSelected ? 1 : 0,
+                        borderColor: Colors.accent,
                       }}
                     >
-                      <ThemedText style={{ color: isSelected ? Colors.white : Colors.text, fontWeight: FontWeight.semibold, fontSize: FontSize.small }}>
+                      <ThemedText style={{ color: Colors.text, fontWeight: isSelected ? FontWeight.semibold : FontWeight.regular, fontSize: FontSize.small }}>
                         {tier.label}{tier.estimated ? ' (est.)' : ''}
                       </ThemedText>
-                      <ThemedText style={{ color: isSelected ? Colors.white : Colors.accent, fontWeight: FontWeight.semibold, fontSize: FontSize.small }}>
-                        ${tier.price.toFixed(2)} {tier.currency}
-                      </ThemedText>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <ThemedText style={{ color: Colors.text, fontWeight: isSelected ? FontWeight.semibold : FontWeight.regular, fontSize: FontSize.small }}>
+                          ${tier.price.toFixed(2)}
+                        </ThemedText>
+                        {isSelected && (
+                          <ThemedText style={{ color: Colors.accent, fontSize: FontSize.small, fontWeight: FontWeight.bold }}>✓</ThemedText>
+                        )}
+                      </View>
                     </Pressable>
                   );
                 })}
@@ -372,13 +391,11 @@ export default function EditSubscriptionScreen() {
           )}
 
           <View>
-            <ThemedText style={[shared.sectionLabel, { marginBottom: 6 }]}>Billing frequency</ThemedText>
+            <ThemedText style={[shared.sectionLabel, { marginBottom: 5 }]}>Billing frequency</ThemedText>
             {availableTiers ? (
-              <View style={[shared.input, { justifyContent: 'center' }]}>
-                <ThemedText style={{ color: Colors.text, textTransform: 'capitalize' }}>
-                  {frequency} — set by the selected plan
-                </ThemedText>
-              </View>
+              <ThemedText style={{ color: Colors.text, fontSize: FontSize.input, textTransform: 'capitalize' }}>
+                {frequency}
+              </ThemedText>
             ) : (
               <View style={styles.freqGrid}>
                 {FREQUENCIES.map((f) => (
@@ -405,8 +422,12 @@ export default function EditSubscriptionScreen() {
 
           <View>
             <ThemedText style={[shared.sectionLabel, { marginBottom: 5 }]}>Next charge date</ThemedText>
-            <Pressable style={shared.input} onPress={() => setShowDatePicker(!showDatePicker)}>
-              <ThemedText style={{ color: Colors.text }}>{nextChargeDate.toDateString()}</ThemedText>
+            <Pressable
+              style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
+              onPress={() => setShowDatePicker(!showDatePicker)}
+            >
+              <ThemedText style={{ color: Colors.text, fontSize: FontSize.input }}>{nextChargeDate.toDateString()}</ThemedText>
+              <ThemedText style={{ color: Colors.textSecondary, fontSize: 18 }}>›</ThemedText>
             </Pressable>
           </View>
 
@@ -425,31 +446,39 @@ export default function EditSubscriptionScreen() {
         </View>
 
         {lastChargedDate && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 4 }}>
-            <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-              Charged {daysSince(lastChargedDate)} day{daysSince(lastChargedDate) === 1 ? '' : 's'} ago · Next {daysUntil(formatDateOnly(nextChargeDate))}
-            </ThemedText>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: Spacing.xs, paddingVertical: Spacing.xs }}>
+            <View>
+              <ThemedText style={{ fontSize: 11, color: Colors.textSecondary }}>Last charge</ThemedText>
+              <ThemedText style={{ fontSize: 13, fontWeight: FontWeight.semibold, color: Colors.text }}>
+                {parseDateOnly(lastChargedDate).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
+              </ThemedText>
+            </View>
+            <ThemedText style={{ color: Colors.textSecondary, fontSize: 14 }}>→</ThemedText>
+            <View style={{ alignItems: 'flex-end' }}>
+              <ThemedText style={{ fontSize: 11, color: Colors.textSecondary }}>Next charge</ThemedText>
+              <ThemedText style={{ fontSize: 13, fontWeight: FontWeight.semibold, color: Colors.accent }}>
+                {parseDateOnly(formatDateOnly(nextChargeDate)).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })} · {daysUntil(formatDateOnly(nextChargeDate))}
+              </ThemedText>
+            </View>
           </View>
         )}
 
         {errorMsg ? <ThemedText style={shared.errorText}>{errorMsg}</ThemedText> : null}
       </ScrollView>
 
-      <View style={{ padding: Spacing.lg, gap: Spacing.sm, borderTopWidth: 0.5, borderTopColor: Colors.cardBorder, backgroundColor: Colors.background }}>
-        <Pressable style={shared.buttonPrimary} onPress={handleSave} disabled={saving}>
+      <View style={{ padding: Spacing.lg, gap: 2, borderTopWidth: 0.5, borderTopColor: Colors.cardBorder, backgroundColor: Colors.background }}>
+        <Pressable style={[shared.buttonPrimary, { marginBottom: Spacing.sm }]} onPress={handleSave} disabled={saving}>
           <ThemedText style={shared.buttonPrimaryText}>{saving ? 'Saving...' : 'Save changes'}</ThemedText>
         </Pressable>
-        <Pressable
-          style={[shared.buttonOutline, { borderColor: Colors.cardBorder }]}
-          onPress={confirmPause}
-          disabled={saving}
-        >
-          <ThemedText style={{ color: Colors.textSecondary, fontSize: FontSize.input, fontWeight: FontWeight.semibold, textAlign: 'center' }}>
+        <Pressable onPress={confirmPause} disabled={saving} style={{ paddingVertical: 10, alignItems: 'center' }}>
+          <ThemedText style={{ color: Colors.textSecondary, fontSize: FontSize.input, fontWeight: FontWeight.semibold }}>
             Pause subscription
           </ThemedText>
         </Pressable>
-        <Pressable style={shared.buttonOutline} onPress={confirmDelete} disabled={saving}>
-          <ThemedText style={shared.buttonOutlineText}>Delete subscription</ThemedText>
+        <Pressable onPress={confirmDelete} disabled={saving} style={{ paddingVertical: 8, alignItems: 'center' }}>
+          <ThemedText style={{ color: Colors.alert, fontSize: FontSize.small, fontWeight: FontWeight.semibold }}>
+            Delete subscription
+          </ThemedText>
         </Pressable>
       </View>
     </ThemedView>

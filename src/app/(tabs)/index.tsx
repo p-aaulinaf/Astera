@@ -111,7 +111,7 @@ function SubAvatar({ sub, size = 30 }: { sub: Pick<Subscription, 'name' | 'domai
         <Image
           source={{ uri: `https://www.google.com/s2/favicons?domain=${sub.domain}&sz=128` }}
           style={{ width: size, height: size }}
-          resizeMode="contain"
+          resizeMode="cover"
         />
       ) : (
         <ThemedText style={{ color: Colors.white, fontWeight: FontWeight.semibold, fontSize: FontSize.small }}>
