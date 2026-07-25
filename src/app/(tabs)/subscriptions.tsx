@@ -5,6 +5,7 @@ import { Colors } from '@/constants/colors';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { daysUntil, formatDateOnly, parseDateOnly, rollForwardIfPast, toCAD, toMonthlyCAD } from '@/lib/dates';
 import { cancelReminder } from '@/lib/notifications';
+import { getLocalLogoAsset, getLogoOverrideColor } from '@/lib/subscriptionIcons';
 import { convertExpiredTrials } from '@/lib/subscriptionMaintenance';
 import { supabase } from '@/lib/supabase';
 import { ProvinceCode, taxLabel, withTax } from '@/lib/taxRates';
@@ -332,18 +333,20 @@ export default function SubscriptionsScreen() {
                         width: 40,
                         height: 40,
                         borderRadius: 20,
-                        backgroundColor: item.domain ? Colors.cardBackground : CATEGORY_COLORS[item.category] ?? Colors.textSecondary,
-                        borderWidth: item.domain ? 0.5 : 0,
+                        backgroundColor: getLocalLogoAsset(item.name) ? Colors.cardBackground : (item.domain && !getLogoOverrideColor(item.name)) ? Colors.cardBackground : (getLogoOverrideColor(item.name) ?? CATEGORY_COLORS[item.category] ?? Colors.textSecondary),
+                        borderWidth: (getLocalLogoAsset(item.name) || (item.domain && !getLogoOverrideColor(item.name))) ? 0.5 : 0,
                         borderColor: Colors.cardBorder,
                         alignItems: 'center',
                         justifyContent: 'center',
                         overflow: 'hidden',
                       }}
                     >
-                      {item.domain ? (
+                      {getLocalLogoAsset(item.name) ? (
+                        <Image source={getLocalLogoAsset(item.name)!} style={{ width: 40 * 0.68, height: 40 * 0.68 }} resizeMode="contain" />
+                      ) : (item.domain && !getLogoOverrideColor(item.name)) ? (
                         <Image
                           source={{ uri: `https://www.google.com/s2/favicons?domain=${item.domain}&sz=128` }}
-                          style={{ width: 24, height: 24 }}
+                          style={{ width: 40, height: 40 }}
                           resizeMode="contain"
                         />
                       ) : (
@@ -391,18 +394,20 @@ export default function SubscriptionsScreen() {
                         width: 40,
                         height: 40,
                         borderRadius: 20,
-                        backgroundColor: item.domain ? Colors.cardBackground : CATEGORY_COLORS[item.category] ?? Colors.textSecondary,
-                        borderWidth: item.domain ? 0.5 : 0,
+                        backgroundColor: getLocalLogoAsset(item.name) ? Colors.cardBackground : (item.domain && !getLogoOverrideColor(item.name)) ? Colors.cardBackground : (getLogoOverrideColor(item.name) ?? CATEGORY_COLORS[item.category] ?? Colors.textSecondary),
+                        borderWidth: (getLocalLogoAsset(item.name) || (item.domain && !getLogoOverrideColor(item.name))) ? 0.5 : 0,
                         borderColor: Colors.cardBorder,
                         alignItems: 'center',
                         justifyContent: 'center',
                         overflow: 'hidden',
                       }}
                     >
-                      {item.domain ? (
+                      {getLocalLogoAsset(item.name) ? (
+                        <Image source={getLocalLogoAsset(item.name)!} style={{ width: 40 * 0.68, height: 40 * 0.68 }} resizeMode="contain" />
+                      ) : (item.domain && !getLogoOverrideColor(item.name)) ? (
                         <Image
                           source={{ uri: `https://www.google.com/s2/favicons?domain=${item.domain}&sz=128` }}
-                          style={{ width: 24, height: 24 }}
+                          style={{ width: 40, height: 40 }}
                           resizeMode="contain"
                         />
                       ) : (
@@ -465,18 +470,20 @@ export default function SubscriptionsScreen() {
                       width: 40,
                       height: 40,
                       borderRadius: 20,
-                      backgroundColor: item.domain ? Colors.cardBackground : CATEGORY_COLORS[item.category] ?? Colors.textSecondary,
-                      borderWidth: item.domain ? 0.5 : 0,
+                      backgroundColor: getLocalLogoAsset(item.name) ? Colors.cardBackground : (item.domain && !getLogoOverrideColor(item.name)) ? Colors.cardBackground : (getLogoOverrideColor(item.name) ?? CATEGORY_COLORS[item.category] ?? Colors.textSecondary),
+                      borderWidth: (getLocalLogoAsset(item.name) || (item.domain && !getLogoOverrideColor(item.name))) ? 0.5 : 0,
                       borderColor: Colors.cardBorder,
                       alignItems: 'center',
                       justifyContent: 'center',
                       overflow: 'hidden',
                     }}
                   >
-                    {item.domain ? (
+                    {getLocalLogoAsset(item.name) ? (
+                      <Image source={getLocalLogoAsset(item.name)!} style={{ width: 40 * 0.68, height: 40 * 0.68 }} resizeMode="contain" />
+                    ) : (item.domain && !getLogoOverrideColor(item.name)) ? (
                       <Image
                         source={{ uri: `https://www.google.com/s2/favicons?domain=${item.domain}&sz=128` }}
-                        style={{ width: 24, height: 24 }}
+                        style={{ width: 40, height: 40 }}
                         resizeMode="contain"
                       />
                     ) : (

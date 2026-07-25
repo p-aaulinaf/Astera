@@ -5,6 +5,7 @@ import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { computeNextChargeDate, daysUntil, formatDateOnly, parseDateOnly } from '@/lib/dates';
 import { cancelReminder, scheduleRenewalReminder } from '@/lib/notifications';
 import { getPriceTiers, PriceTier } from '@/lib/pricingTiers';
+import { getLocalLogoAsset, getLogoOverrideColor } from '@/lib/subscriptionIcons';
 import { supabase } from '@/lib/supabase';
 import { shared } from '@/styles/shared';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -34,6 +35,7 @@ export default function EditSubscriptionScreen() {
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState('');
   const [cost, setCost] = useState('');
+  const [originalCost, setOriginalCost] = useState<number | null>(null);
   const [frequency, setFrequency] = useState<typeof FREQUENCIES[number]>('monthly');
   const [category, setCategory] = useState('');
   const [nextChargeDate, setNextChargeDate] = useState<Date>(new Date());
@@ -54,6 +56,7 @@ export default function EditSubscriptionScreen() {
       if (data) {
         setName(data.name);
         setCost(data.cost.toString());
+        setOriginalCost(data.cost);
         setFrequency(data.frequency);
         setCategory(data.category);
         setNextChargeDate(parseDateOnly(data.next_charge_date));
@@ -145,17 +148,24 @@ export default function EditSubscriptionScreen() {
     const chargeDateString = formatDateOnly(nextChargeDate);
     const newNotificationId = await scheduleRenewalReminder(id!, name, parseFloat(cost), chargeDateString);
 
+    const newCost = parseFloat(cost);
+    // Only stamp a price change when the cost has genuinely moved -- editing
+    // other fields (name, category, date) without touching cost shouldn't
+    // trigger a "price changed" alert on the dashboard.
+    const costChanged = originalCost !== null && newCost !== originalCost;
+
     const { error } = await supabase
       .from('subscriptions')
       .update({
         name,
-        cost: parseFloat(cost),
+        cost: newCost,
         currency,
         frequency,
         category,
         next_charge_date: chargeDateString,
         notification_id: newNotificationId ?? null,
         updated_at: new Date().toISOString(),
+        ...(costChanged ? { previous_cost: originalCost, price_changed_at: new Date().toISOString() } : {}),
       })
       .eq('id', id);
 
@@ -252,17 +262,19 @@ export default function EditSubscriptionScreen() {
               width: 44,
               height: 44,
               borderRadius: 22,
-              backgroundColor: domain ? Colors.white : Colors.accent,
-              borderWidth: domain ? 0.5 : 0,
+              backgroundColor: getLocalLogoAsset(name) ? Colors.white : (domain && !getLogoOverrideColor(name)) ? Colors.white : (getLogoOverrideColor(name) ?? Colors.accent),
+              borderWidth: (getLocalLogoAsset(name) || (domain && !getLogoOverrideColor(name))) ? 0.5 : 0,
               borderColor: Colors.cardBorder,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            {domain ? (
+            {getLocalLogoAsset(name) ? (
+              <Image source={getLocalLogoAsset(name)!} style={{ width: 44 * 0.68, height: 44 * 0.68 }} resizeMode="contain" />
+            ) : (domain && !getLogoOverrideColor(name)) ? (
               <Image
                 source={{ uri: `https://www.google.com/s2/favicons?domain=${domain}&sz=128` }}
-                style={{ width: 24, height: 24 }}
+                style={{ width: 44, height: 44 }}
                 resizeMode="contain"
               />
             ) : (

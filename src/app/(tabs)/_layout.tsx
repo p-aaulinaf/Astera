@@ -17,7 +17,8 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Dashboard',
+          title: 'Home',
+          headerShown: false,
           tabBarIcon: ({ color, size }) => <Ionicons name="home-outline" size={size + 4} color={color} />,
         }}
       />
@@ -29,10 +30,17 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="calendar"
+        options={{
+          title: 'Calendar',
+          tabBarIcon: ({ color, size }) => <Ionicons name="calendar-outline" size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="settings"
         options={{
-          title: 'Settings',
-          tabBarIcon: ({ color, size }) => <Ionicons name="settings-outline" size={size + 4} color={color} />,
+          title: 'Account',
+          tabBarIcon: ({ color, size }) => <Ionicons name="person-circle-outline" size={size + 4} color={color} />,
         }}
       />
     </Tabs>

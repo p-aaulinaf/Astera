@@ -11,7 +11,7 @@ export const shared = StyleSheet.create({
   },
     card: {
     backgroundColor: Colors.cardBackground,
-    borderRadius: Radius.lg,
+    borderRadius: Radius.md,
     padding: Spacing.lg,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
@@ -24,7 +24,7 @@ export const shared = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: Spacing.md,
-    borderRadius: Radius.md,
+    borderRadius: Radius.sm,
     backgroundColor: Colors.cardBackground,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
@@ -65,9 +65,11 @@ export const shared = StyleSheet.create({
     fontFamily: FontFamily.semibold,
   },
   sectionLabel: {
-    fontSize: FontSize.body,
+    fontSize: 13,
     fontFamily: FontFamily.semibold,
-    color: Colors.textSecondary,
+    color: Colors.text,
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
   },
   errorText: {
     color: Colors.alert,

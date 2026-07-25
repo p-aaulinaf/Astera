@@ -1,14 +1,16 @@
 // Palette: Scandinavian Coast (accent swapped from amber to copper)
 export const Colors = {
-  text: '#22364A',
-  textSecondary: '#5C7685',
-  background: '#F6F2EA',
+  text: '#24384D',
+  textSecondary: '#587287',
+  background: '#FCFCFC',
   cardBackground: '#FFFFFF',
-  cardBorder: '#DDD7CC',
-  accent: '#AB6D46',
+  cardBorder: '#E8ECEF',
+  accent: '#B86F45',
   chartGreen: '#91A69B',
   chartTeal: '#5C7685',
-  alert: '#D64526',
-  success: '#2F6F4F',
+  alert: '#C5544D',
+  success: '#387A5D',
+  warning: '#C88736',
+  info: '#5C7AA0',
   white: '#FFFFFF',
 };

@@ -37,3 +37,35 @@ export function getSubscriptionIcon(name: string): { icon: string; color: string
   }
   return null;
 }
+
+// Some brands' favicons aren't centered/square in their source image, so no resize
+// mode renders them well -- Costco's logo is a wide wordmark that crops badly either
+// way. For these specific known cases, skip the favicon fetch entirely and force the
+// colored-initial fallback using the real brand color instead of a generic category color.
+const LOGO_OVERRIDES: Record<string, string> = {
+  costco: '#E31837', // Costco red
+};
+
+export function getLogoOverrideColor(name: string): string | null {
+  const lower = name.toLowerCase();
+  for (const key in LOGO_OVERRIDES) {
+    if (lower.includes(key)) return LOGO_OVERRIDES[key];
+  }
+  return null;
+}
+
+// Locally bundled logo images, for brands where neither the favicon nor a colored
+// initial looks good. These take top priority over everything else -- no network
+// fetch, no cropping surprises, just a real asset shipped with the app.
+// A require()'d static image resolves to a numeric asset ID in React Native, hence `number`.
+const LOCAL_LOGOS: Record<string, number> = {
+  costco: require('../../assets/images/brandLogos/costco.png'),
+};
+
+export function getLocalLogoAsset(name: string): number | null {
+  const lower = name.toLowerCase();
+  for (const key in LOCAL_LOGOS) {
+    if (lower.includes(key)) return LOCAL_LOGOS[key];
+  }
+  return null;
+}

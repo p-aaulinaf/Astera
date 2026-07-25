@@ -64,6 +64,7 @@ export const Radius = {
   sm: 8,
   md: 10,
   lg: 14,
+  hero: 22, // reserved for hero/signature elements (monthly summary, "up next" ring) -- not standard cards
   pill: 20,
 };
 
@@ -91,5 +92,3 @@ export const FontFamily = {
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;
-
-
