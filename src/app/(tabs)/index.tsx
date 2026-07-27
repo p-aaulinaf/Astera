@@ -329,7 +329,7 @@ export default function DashboardScreen() {
         pointerEvents="none"
       />
       <ScrollView
-        contentContainerStyle={{ padding: Spacing.xl, paddingTop: insets.top + Spacing.md, gap: 24, paddingBottom: 60 }}
+        contentContainerStyle={{ padding: Spacing.xl, paddingTop: insets.top + Spacing.xl, gap: 24, paddingBottom: 60 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}
       >
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>

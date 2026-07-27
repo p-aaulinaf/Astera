@@ -38,6 +38,7 @@ export default function TabsLayout() {
         name="calendar"
         options={{
           title: 'Calendar',
+          headerShown: false,
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons name={focused ? 'calendar' : 'calendar-outline'} size={size} color={color} />
           ),
@@ -47,6 +48,7 @@ export default function TabsLayout() {
         name="settings"
         options={{
           title: 'Account',
+          headerShown: false,
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons name={focused ? 'person-circle' : 'person-circle-outline'} size={size + 4} color={color} />
           ),

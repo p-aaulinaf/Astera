@@ -8,9 +8,11 @@ import { convertExpiredTrials } from '@/lib/subscriptionMaintenance';
 import { supabase } from '@/lib/supabase';
 import { ProvinceCode, withTax } from '@/lib/taxRates';
 import { shared } from '@/styles/shared';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type Subscription = {
   id: string;
@@ -63,6 +65,7 @@ function sameDay(a: Date, b: Date) {
 }
 
 export default function CalendarScreen() {
+  const insets = useSafeAreaInsets();
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [province, setProvince] = useState<ProvinceCode | null>(null);
   const [loading, setLoading] = useState(true);
@@ -132,6 +135,17 @@ export default function CalendarScreen() {
     setVisibleMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
   }
 
+  // Real data for the subtitle under the month title, instead of a plain
+  // "Calendar" label that just repeats the tab name.
+  const monthCharges = useMemo(() => {
+    return subscriptions.filter((sub) => {
+      const d = parseDateOnly(sub.next_charge_date);
+      return d.getFullYear() === visibleMonth.getFullYear() && d.getMonth() === visibleMonth.getMonth();
+    });
+  }, [subscriptions, visibleMonth]);
+
+  const monthTotal = monthCharges.reduce((sum, sub) => sum + withTax(toCAD(sub.cost, sub.currency), province), 0);
+
   const today = useMemo(() => {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
@@ -148,28 +162,33 @@ export default function CalendarScreen() {
 
   return (
     <ThemedView style={{ flex: 1, backgroundColor: Colors.background }}>
-      <ScrollView contentContainerStyle={{ padding: Spacing.xl, gap: Spacing.lg, paddingBottom: 60 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <ThemedText type="title" style={{ color: Colors.text, fontSize: 22 }}>
-            {monthLabel}
-          </ThemedText>
-          <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
-            <Pressable
-              onPress={() => goToMonth(-1)}
-              style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: Colors.cardBackground, alignItems: 'center', justifyContent: 'center', borderWidth: 0.5, borderColor: Colors.cardBorder }}
-            >
-              <ThemedText style={{ color: Colors.text, fontSize: 16 }}>‹</ThemedText>
+      <LinearGradient
+        colors={['#F2DDC4', '#F7E7D8', '#FBF3EC', 'rgba(251, 243, 236, 0)']}
+        locations={[0, 0.3, 0.65, 1]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '40%' }}
+        pointerEvents="none"
+      />
+      <ScrollView contentContainerStyle={{ padding: Spacing.xl, paddingTop: insets.top + Spacing.xl, gap: Spacing.xxl, paddingBottom: 60 }}>
+        <View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md }}>
+            <Pressable onPress={() => goToMonth(-1)} hitSlop={10}>
+              <ThemedText style={{ color: Colors.textSecondary, fontSize: 20 }}>‹</ThemedText>
             </Pressable>
-            <Pressable
-              onPress={() => goToMonth(1)}
-              style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: Colors.cardBackground, alignItems: 'center', justifyContent: 'center', borderWidth: 0.5, borderColor: Colors.cardBorder }}
-            >
-              <ThemedText style={{ color: Colors.text, fontSize: 16 }}>›</ThemedText>
+            <ThemedText type="title" style={{ color: Colors.text, fontSize: 24 }}>
+              {monthLabel}
+            </ThemedText>
+            <Pressable onPress={() => goToMonth(1)} hitSlop={10}>
+              <ThemedText style={{ color: Colors.textSecondary, fontSize: 20 }}>›</ThemedText>
             </Pressable>
           </View>
+          <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, marginTop: 2 }}>
+            {monthCharges.length} renewal{monthCharges.length === 1 ? '' : 's'} · ${monthTotal.toFixed(2)} this month
+          </ThemedText>
         </View>
 
-        <View style={[shared.card, { padding: Spacing.md, gap: Spacing.sm }]}>
+        <View style={[shared.card, { padding: Spacing.md, gap: 4 }]}>
           <View style={{ flexDirection: 'row' }}>
             {WEEKDAY_LABELS.map((label, i) => (
               <View key={`${label}-${i}`} style={{ flex: 1, alignItems: 'center' }}>
@@ -188,7 +207,11 @@ export default function CalendarScreen() {
                 const charges = chargesByDay.get(key) ?? [];
                 const isToday = sameDay(date, today);
                 const isSelected = sameDay(date, selectedDate);
-                const dotColor = charges.some((c) => !c.is_trial) ? Colors.accent : Colors.chartTeal;
+                // Dot color reflects the day's category rather than a generic
+                // trial/non-trial split, reusing the same category colors used
+                // everywhere else in the app (the category badges, etc).
+                const dotColor = charges.length > 0 ? CATEGORY_COLORS[charges[0].category] ?? Colors.textSecondary : 'transparent';
+                const circleSize = isToday ? 36 : 32;
 
                 return (
                   <Pressable
@@ -198,19 +221,28 @@ export default function CalendarScreen() {
                   >
                     <View
                       style={{
-                        width: 32,
-                        height: 32,
-                        borderRadius: 16,
+                        width: circleSize,
+                        height: circleSize,
+                        borderRadius: circleSize / 2,
                         alignItems: 'center',
                         justifyContent: 'center',
                         backgroundColor: isSelected ? Colors.accent : 'transparent',
-                        borderWidth: isToday && !isSelected ? 1 : 0,
+                        borderWidth: isToday && !isSelected ? 1.5 : 0,
                         borderColor: Colors.accent,
+                        ...(isToday
+                          ? {
+                              shadowColor: Colors.accent,
+                              shadowOffset: { width: 0, height: isSelected ? 2 : 0 },
+                              shadowOpacity: isSelected ? 0.35 : 0.2,
+                              shadowRadius: isSelected ? 5 : 3,
+                              elevation: isSelected ? 4 : 2,
+                            }
+                          : null),
                       }}
                     >
                       <ThemedText
                         style={{
-                          fontSize: 13,
+                          fontSize: isToday ? 14 : 13,
                           color: isSelected ? Colors.white : Colors.text,
                           fontWeight: isToday ? FontWeight.bold : FontWeight.regular,
                         }}
@@ -224,7 +256,7 @@ export default function CalendarScreen() {
                         height: 4,
                         borderRadius: 2,
                         marginTop: 2,
-                        backgroundColor: charges.length > 0 ? dotColor : 'transparent',
+                        backgroundColor: dotColor,
                       }}
                     />
                   </Pressable>
@@ -284,7 +316,7 @@ export default function CalendarScreen() {
                         {sub.name}{sub.is_trial ? ' (trial)' : ''}
                       </ThemedText>
                       <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-                        {sub.category}
+                        {sub.category} · {sameDay(selectedDate, today) ? 'Today' : selectedDate.toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
                       </ThemedText>
                     </View>
                   </View>
@@ -298,7 +330,7 @@ export default function CalendarScreen() {
         </View>
 
         <View>
-          <ThemedText style={[shared.sectionLabel, { marginBottom: Spacing.sm }]}>Coming up</ThemedText>
+          <ThemedText style={[shared.sectionLabel, { marginBottom: Spacing.sm }]}>Upcoming renewals</ThemedText>
           <View style={{ gap: Spacing.sm }}>
             {upcoming.map((sub) => (
               <Pressable

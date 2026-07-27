@@ -233,7 +233,7 @@ export default function SubscriptionsScreen() {
         style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '36%' }}
         pointerEvents="none"
       />
-      <View style={[shared.screen, { paddingBottom: 0, paddingTop: insets.top + Spacing.md, backgroundColor: 'transparent' }]}>
+      <View style={[shared.screen, { paddingBottom: 0, paddingTop: insets.top + Spacing.xl, backgroundColor: 'transparent' }]}>
       <View>
         <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
           Subscriptions
