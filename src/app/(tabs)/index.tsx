@@ -60,6 +60,32 @@ const CATEGORY_COLORS: Record<string, string> = {
   Other: Colors.textSecondary,
 };
 
+const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
+  Streaming: 'tv-outline',
+  Music: 'musical-notes-outline',
+  Fitness: 'barbell-outline',
+  'AI Tools': 'sparkles-outline',
+  Gaming: 'game-controller-outline',
+  'Cloud Storage': 'cloud-outline',
+  Productivity: 'briefcase-outline',
+  'Creative Software': 'color-palette-outline',
+  'Food Delivery': 'fast-food-outline',
+  'Shopping & Memberships': 'cart-outline',
+  Automotive: 'car-outline',
+  Security: 'shield-checkmark-outline',
+  Learning: 'school-outline',
+  News: 'newspaper-outline',
+  Finance: 'cash-outline',
+  'Smart Home': 'home-outline',
+  Dating: 'heart-outline',
+  'Website & Hosting': 'globe-outline',
+  Sports: 'football-outline',
+};
+
+function categoryIcon(category: string): keyof typeof Ionicons.glyphMap {
+  return CATEGORY_ICONS[category] ?? 'pricetag-outline';
+}
+
 function getGreeting() {
   const hour = new Date().getHours();
   if (hour < 12) return 'Good morning';
@@ -136,8 +162,8 @@ function cycleDays(frequency: string): number {
 // its billing cycle the next upcoming subscription is. Distinct from the plain
 // avatar/list treatment used everywhere else on the dashboard on purpose --
 // this is the one recognizable brand element, not another card.
-function RenewalRing({ daysLeft, cycleLength, color, size = 56 }: { daysLeft: number; cycleLength: number; color: string; size?: number }) {
-  const strokeWidth = 5;
+function RenewalRing({ daysLeft, cycleLength, color, size = 68 }: { daysLeft: number; cycleLength: number; color: string; size?: number }) {
+  const strokeWidth = 6;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const progress = Math.min(Math.max(1 - daysLeft / cycleLength, 0), 1);
@@ -162,7 +188,7 @@ function RenewalRing({ daysLeft, cycleLength, color, size = 56 }: { daysLeft: nu
         />
       </Svg>
       <View style={{ position: 'absolute', alignItems: 'center' }}>
-        <ThemedText style={{ fontSize: 16, fontWeight: FontWeight.bold, color: Colors.text }}>{daysLeft}</ThemedText>
+        <ThemedText style={{ fontSize: 19, fontWeight: FontWeight.bold, color: Colors.text }}>{daysLeft}</ThemedText>
         <ThemedText style={{ fontSize: 9, color: Colors.textSecondary }}>day{daysLeft === 1 ? '' : 's'}</ThemedText>
       </View>
     </View>
@@ -337,7 +363,7 @@ export default function DashboardScreen() {
             <ThemedText type="title" style={{ color: Colors.text, fontSize: 24 }}>
               {getGreeting()}{firstName ? `, ${firstName}` : ''}
             </ThemedText>
-            <ThemedText style={{ color: Colors.text, fontSize: FontSize.body, marginTop: 4 }}>
+            <ThemedText style={{ color: Colors.textSecondary, fontSize: FontSize.small, fontWeight: FontWeight.semibold, marginTop: 2 }}>
               {new Date().toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' })}
             </ThemedText>
           </View>
@@ -362,6 +388,8 @@ export default function DashboardScreen() {
                 );
               }
               const isIncrease = delta > 0;
+              const prevMonthName = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1)
+                .toLocaleDateString('en-CA', { month: 'long' });
               return (
                 <ThemedText
                   style={{
@@ -372,7 +400,7 @@ export default function DashboardScreen() {
                     color: isIncrease ? Colors.textSecondary : Colors.success,
                   }}
                 >
-                  {isIncrease ? 'Up' : 'Down'} ${formatMoney(Math.abs(delta))} from last month
+                  {isIncrease ? '+' : '-'}${formatMoney(Math.abs(delta))} vs {prevMonthName}
                 </ThemedText>
               );
             })()}
@@ -399,20 +427,29 @@ export default function DashboardScreen() {
                   </View>
                 )}
               </View>
-              <ThemedText style={{ fontSize: 11, color: Colors.textSecondary }}>Active</ThemedText>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                <Ionicons name="checkmark-circle-outline" size={11} color={Colors.textSecondary} />
+                <ThemedText style={{ fontSize: 11, color: Colors.textSecondary }}>Active</ThemedText>
+              </View>
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <ThemedText style={{ fontSize: FontSize.small, fontWeight: FontWeight.semibold, color: Colors.text }}>
                 ${formatMoney(annualTotal, 0)}
               </ThemedText>
-              <ThemedText style={{ fontSize: 11, color: Colors.textSecondary }}>Per year</ThemedText>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                <Ionicons name="calendar-outline" size={11} color={Colors.textSecondary} />
+                <ThemedText style={{ fontSize: 11, color: Colors.textSecondary }}>Per year</ThemedText>
+              </View>
             </View>
             {dueThisWeekTotal > 0 && (
               <View style={{ flex: 1, gap: 2 }}>
                 <ThemedText style={{ fontSize: FontSize.small, fontWeight: FontWeight.semibold, color: Colors.text }}>
                   ${formatMoney(dueThisWeekTotal)}
                 </ThemedText>
-                <ThemedText style={{ fontSize: 11, color: Colors.textSecondary }}>Due this week</ThemedText>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                  <Ionicons name="card-outline" size={11} color={Colors.textSecondary} />
+                  <ThemedText style={{ fontSize: 11, color: Colors.textSecondary }}>Due this week</ThemedText>
+                </View>
               </View>
             )}
           </View>
@@ -600,9 +637,9 @@ export default function DashboardScreen() {
         {!loading && categoryBars.length > 0 && (
           <View>
             <ThemedText style={[shared.sectionLabel, { marginBottom: Spacing.sm }]}>By category</ThemedText>
-            <View style={[shared.card, { gap: Spacing.sm + 2 }]}>
+            <View style={[shared.card, { gap: Spacing.xs + 2 }]}>
               {categoryBars.map((item) => (
-                <View key={item.category} style={{ gap: 5 }}>
+                <View key={item.category} style={{ gap: 4 }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                     <ThemedText style={{ fontSize: FontSize.small, color: Colors.text, fontWeight: FontWeight.semibold }}>
                       {item.category}
@@ -611,11 +648,11 @@ export default function DashboardScreen() {
                       ${formatMoney(item.value, 0)} · {item.pct.toFixed(0)}%
                     </ThemedText>
                   </View>
-                  <View style={{ height: 8, borderRadius: 4, backgroundColor: Colors.cardBorder }}>
+                  <View style={{ height: 10, borderRadius: 5, backgroundColor: Colors.cardBorder }}>
                     <View
                       style={{
-                        height: 8,
-                        borderRadius: 4,
+                        height: 10,
+                        borderRadius: 5,
                         width: `${Math.max(item.pct, 2)}%`,
                         backgroundColor: item.color,
                       }}
@@ -636,15 +673,14 @@ export default function DashboardScreen() {
               onPress={() => router.push(`/subscription/${convertingTrials[0].id}`)}
               style={[shared.card, { gap: 4 }]}
             >
-              <ThemedText style={{ fontWeight: FontWeight.semibold, color: Colors.text }}>
-                {convertingTrials.length === 1 ? convertingTrials[0].name : `${convertingTrials.length} trials`}
-                <ThemedText style={{ color: Colors.textSecondary, fontWeight: FontWeight.regular }}> trial</ThemedText>
+              <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                {convertingTrials.length === 1 ? convertingTrials[0].name : `${convertingTrials.length} trials`} trial
               </ThemedText>
-              <ThemedText style={{ fontSize: FontSize.input, color: Colors.text, fontWeight: FontWeight.semibold, marginTop: 2 }}>
-                Adds ${formatMoney(trialAddOn)}/mo{' '}
-                <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, fontWeight: FontWeight.regular }}>
-                  when {convertingTrials.length === 1 ? 'it converts' : 'they convert'}
-                </ThemedText>
+              <ThemedText style={{ fontSize: 26, fontWeight: FontWeight.bold, lineHeight: 32, color: Colors.accent, marginTop: 2 }}>
+                +${formatMoney(trialAddOn)}/mo
+              </ThemedText>
+              <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                when {convertingTrials.length === 1 ? 'it converts' : 'they convert'}
               </ThemedText>
               <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, marginTop: 4 }}>
                 Total: ${formatMoney(monthlyTotal)}/mo → ${formatMoney(nextMonthTotal)}/mo
@@ -677,7 +713,26 @@ export default function DashboardScreen() {
                     }}
                     onPress={() => router.push(`/subscription/${item.id}`)}
                   >
-                    <SubAvatar sub={item} size={28} />
+                    <View>
+                      <SubAvatar sub={item} size={28} />
+                      <View
+                        style={{
+                          position: 'absolute',
+                          bottom: -2,
+                          right: -2,
+                          width: 14,
+                          height: 14,
+                          borderRadius: 7,
+                          backgroundColor: Colors.cardBackground,
+                          borderWidth: 1,
+                          borderColor: Colors.background,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Ionicons name={categoryIcon(item.category)} size={8} color={Colors.textSecondary} />
+                      </View>
+                    </View>
                     <View style={{ gap: 2, flex: 1 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                         <ThemedText style={{ color: Colors.text, fontWeight: FontWeight.semibold }}>

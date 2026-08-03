@@ -170,8 +170,11 @@ export default function CalendarScreen() {
         style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '40%' }}
         pointerEvents="none"
       />
-      <ScrollView contentContainerStyle={{ padding: Spacing.xl, paddingTop: insets.top + Spacing.xl, gap: Spacing.xxl, paddingBottom: 60 }}>
-        <View>
+      <ScrollView contentContainerStyle={{ padding: Spacing.xl, paddingTop: insets.top + Spacing.xxl + Spacing.sm, gap: Spacing.xxl, paddingBottom: 60 }}>
+        <View style={{ alignItems: 'center' }}>
+          <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+            Calendar
+          </ThemedText>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md }}>
             <Pressable onPress={() => goToMonth(-1)} hitSlop={10}>
               <ThemedText style={{ color: Colors.textSecondary, fontSize: 20 }}>‹</ThemedText>
@@ -184,7 +187,11 @@ export default function CalendarScreen() {
             </Pressable>
           </View>
           <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, marginTop: 2 }}>
-            {monthCharges.length} renewal{monthCharges.length === 1 ? '' : 's'} · ${monthTotal.toFixed(2)} this month
+            {monthCharges.length === 0
+              ? 'Nothing renewing this month'
+              : monthCharges.length === 1
+              ? `$${monthTotal.toFixed(2)} renewing this month`
+              : `$${monthTotal.toFixed(2)} across ${monthCharges.length} renewals this month`}
           </ThemedText>
         </View>
 
@@ -227,8 +234,8 @@ export default function CalendarScreen() {
                         alignItems: 'center',
                         justifyContent: 'center',
                         backgroundColor: isSelected ? Colors.accent : 'transparent',
-                        borderWidth: isToday && !isSelected ? 1.5 : 0,
-                        borderColor: Colors.accent,
+                        borderWidth: isToday ? (isSelected ? 2 : 1.5) : 0,
+                        borderColor: isToday ? (isSelected ? Colors.white : Colors.accent) : 'transparent',
                         ...(isToday
                           ? {
                               shadowColor: Colors.accent,

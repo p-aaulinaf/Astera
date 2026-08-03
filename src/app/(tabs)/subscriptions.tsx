@@ -5,6 +5,7 @@ import { Colors } from '@/constants/colors';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { daysUntil, formatDateOnly, parseDateOnly, rollForwardIfPast, toCAD, toMonthlyCAD } from '@/lib/dates';
 import { cancelReminder } from '@/lib/notifications';
+import { getPriceTiers } from '@/lib/pricingTiers';
 import { getLocalLogoAsset, getLogoOverrideColor } from '@/lib/subscriptionIcons';
 import { convertExpiredTrials } from '@/lib/subscriptionMaintenance';
 import { supabase } from '@/lib/supabase';
@@ -12,7 +13,7 @@ import { ProvinceCode, withTax } from '@/lib/taxRates';
 import { shared } from '@/styles/shared';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, Image, Pressable, RefreshControl, SectionList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -166,6 +167,28 @@ export default function SubscriptionsScreen() {
   );
   const monthlyTotal = withTax(monthlyTotalPreTax, province);
 
+  // Real savings detection: for any active monthly subscription that also has a
+  // yearly tier in our curated pricing data, compute what switching would actually
+  // save. Not a guess -- same math already used on the Add-subscription screen.
+  const savingsOpportunity = useMemo(() => {
+    let total = 0;
+    let count = 0;
+    for (const sub of subscriptions) {
+      if (sub.is_trial || sub.frequency !== 'monthly') continue;
+      const tiers = getPriceTiers(sub.name);
+      if (!tiers) continue;
+      const monthlyTier = tiers.find((t) => t.frequency === 'monthly');
+      const yearlyTier = tiers.find((t) => t.frequency === 'yearly');
+      if (!monthlyTier || !yearlyTier) continue;
+      const yearlySavings = monthlyTier.price * 12 - yearlyTier.price;
+      if (yearlySavings > 0.01) {
+        total += yearlySavings / 12;
+        count += 1;
+      }
+    }
+    return { monthlyTotal: total, count };
+  }, [subscriptions]);
+
   const nextPayment = subscriptions.length
     ? subscriptions.reduce((soonest, sub) =>
         parseDateOnly(sub.next_charge_date) < parseDateOnly(soonest.next_charge_date) ? sub : soonest
@@ -185,6 +208,52 @@ export default function SubscriptionsScreen() {
     if (!grouped[sub.category]) grouped[sub.category] = [];
     grouped[sub.category].push(sub);
   });
+
+  // Rotating hero insight -- all of these are real, computed values, never fabricated.
+  // Picks one candidate per calendar day (stable within a session, changes daily)
+  // rather than randomly flickering between them on every render.
+  const heroInsight = useMemo(() => {
+    const candidates: { text: string; color: string }[] = [];
+
+    if (savingsOpportunity.count > 0) {
+      candidates.push({
+        text: `You could save $${savingsOpportunity.monthlyTotal.toFixed(2)}/mo switching to annual`,
+        color: Colors.success,
+      });
+    }
+
+    const trialEndingSoon = trialSubscriptions.filter((sub) => daysUntilCount(sub.next_charge_date) <= 5);
+    if (trialEndingSoon.length > 0) {
+      candidates.push({
+        text: `${trialEndingSoon.length} trial${trialEndingSoon.length === 1 ? '' : 's'} ending soon`,
+        color: Colors.warning,
+      });
+    }
+
+    const categoryTotals = Object.entries(grouped).map(([category, items]) => ({
+      category,
+      total: items.reduce((sum, s) => sum + toMonthlyCAD(s.cost, s.frequency, s.currency), 0),
+    }));
+    const largestCategory = categoryTotals.sort((a, b) => b.total - a.total)[0];
+    if (largestCategory && monthlyTotalPreTax > 0) {
+      const pct = Math.round((largestCategory.total / monthlyTotalPreTax) * 100);
+      candidates.push({
+        text: `${largestCategory.category} is your largest category (${pct}%)`,
+        color: Colors.textSecondary,
+      });
+    }
+
+    if (monthlyTotal > 0) {
+      candidates.push({
+        text: `That's $${(monthlyTotal * 12).toFixed(0)}/year across ${subscriptions.length} subscriptions`,
+        color: Colors.textSecondary,
+      });
+    }
+
+    if (candidates.length === 0) return null;
+    const dayOfYear = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000);
+    return candidates[dayOfYear % candidates.length];
+  }, [subscriptions, savingsOpportunity, monthlyTotal]);
 
   const sections = Object.entries(grouped)
     .sort((a, b) => b[1].length - a[1].length)
@@ -233,8 +302,8 @@ export default function SubscriptionsScreen() {
         style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '36%' }}
         pointerEvents="none"
       />
-      <View style={[shared.screen, { paddingBottom: 0, paddingTop: insets.top + Spacing.xl, backgroundColor: 'transparent' }]}>
-      <View>
+      <View style={[shared.screen, { paddingBottom: 0, paddingTop: insets.top + Spacing.xxl + Spacing.sm, backgroundColor: 'transparent' }]}>
+      <View style={{ alignItems: 'center' }}>
         <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
           Subscriptions
         </ThemedText>
@@ -245,6 +314,21 @@ export default function SubscriptionsScreen() {
         <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, marginTop: 2 }}>
           {subscriptions.length} active{trialSubscriptions.length ? ` · ${trialSubscriptions.length} trial${trialSubscriptions.length === 1 ? '' : 's'}` : ''}
         </ThemedText>
+        {heroInsight && (
+          <View
+            style={{
+              marginTop: Spacing.sm,
+              backgroundColor: '#F3F4F6',
+              paddingVertical: 6,
+              paddingHorizontal: Spacing.md,
+              borderRadius: Radius.pill,
+            }}
+          >
+            <ThemedText style={{ fontSize: FontSize.small, color: heroInsight.color, fontWeight: FontWeight.semibold }}>
+              {heroInsight.text}
+            </ThemedText>
+          </View>
+        )}
       </View>
 
       {nextPayment && (
@@ -297,7 +381,7 @@ export default function SubscriptionsScreen() {
                 onPress={() => setViewMode(mode)}
                 style={{
                   flex: 1,
-                  paddingVertical: 10,
+                  paddingVertical: 14,
                   paddingHorizontal: Spacing.sm,
                   alignItems: 'center',
                   borderBottomWidth: 2,

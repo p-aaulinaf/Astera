@@ -134,9 +134,12 @@ export default function SettingsScreen() {
         style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '40%' }}
         pointerEvents="none"
       />
-      <ScrollView contentContainerStyle={{ padding: Spacing.xl, paddingTop: insets.top + Spacing.xl, gap: Spacing.xxl, paddingBottom: 60 }}>
+      <ScrollView contentContainerStyle={{ padding: Spacing.xl, paddingTop: insets.top + Spacing.xxl + Spacing.sm, gap: Spacing.xxl, paddingBottom: 60 }}>
         {/* Profile header -- the missing anchor every other screen had and this one didn't */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md }}>
+        <View style={{ alignItems: 'center' }}>
+          <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, marginBottom: Spacing.sm }}>
+            Account
+          </ThemedText>
           <View
             style={{
               width: 56,
@@ -145,22 +148,25 @@ export default function SettingsScreen() {
               backgroundColor: Colors.accent,
               alignItems: 'center',
               justifyContent: 'center',
+              marginBottom: Spacing.sm,
             }}
           >
             <ThemedText style={{ color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold }}>
               {initials(name || email)}
             </ThemedText>
           </View>
-          <View style={{ flex: 1, gap: 2 }}>
-            <ThemedText style={{ fontSize: 18, fontWeight: FontWeight.bold, color: Colors.text }}>
-              {name || 'Add your name'}
+          <ThemedText style={{ fontSize: 22, fontWeight: FontWeight.bold, color: Colors.text, textAlign: 'center' }}>
+            {name || 'Add your name'}
+          </ThemedText>
+          <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, textAlign: 'center' }}>{email}</ThemedText>
+          <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, marginTop: 2, textAlign: 'center' }}>
+            {subscriptionCount} active · ${monthlyTotal.toFixed(2)}/mo · ${(monthlyTotal * 12).toFixed(0)}/yr
+          </ThemedText>
+          {memberSince && (
+            <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, textAlign: 'center' }}>
+              Member since {memberSince.toLocaleDateString('en-CA', { month: 'short', year: 'numeric' })}
             </ThemedText>
-            <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>{email}</ThemedText>
-            <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, marginTop: 2 }}>
-              {subscriptionCount} active · ${monthlyTotal.toFixed(2)}/mo
-              {memberSince ? ` · Member since ${memberSince.toLocaleDateString('en-CA', { month: 'short', year: 'numeric' })}` : ''}
-            </ThemedText>
-          </View>
+          )}
         </View>
 
         <SectionGroup title="Profile">
