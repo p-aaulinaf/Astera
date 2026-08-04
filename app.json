@@ -15,7 +15,8 @@
         "backgroundColor": "#EDEBE8",
         "foregroundImage": "./assets/images/astera-logos/astera-icon-dark.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.paulinaferko.astera"
     },
     "web": {
       "output": "static",

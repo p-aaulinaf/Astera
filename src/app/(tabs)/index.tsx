@@ -1,3 +1,4 @@
+import { AppHeader } from '@/components/app-header';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Colors } from '@/constants/colors';
@@ -358,8 +359,9 @@ export default function DashboardScreen() {
         contentContainerStyle={{ padding: Spacing.xl, paddingTop: insets.top + Spacing.xl, gap: 24, paddingBottom: 60 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-          <View style={{ flex: 1 }}>
+        <View style={{ gap: 22 }}>
+          <AppHeader />
+          <View>
             <ThemedText type="title" style={{ color: Colors.text, fontSize: 24 }}>
               {getGreeting()}{firstName ? `, ${firstName}` : ''}
             </ThemedText>

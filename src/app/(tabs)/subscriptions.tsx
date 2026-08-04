@@ -1,3 +1,4 @@
+import { AppHeader } from '@/components/app-header';
 import { SwipeableSubscriptionRow } from '@/components/swipeable-row';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -303,6 +304,9 @@ export default function SubscriptionsScreen() {
         pointerEvents="none"
       />
       <View style={[shared.screen, { paddingBottom: 0, paddingTop: insets.top + Spacing.xxl + Spacing.sm, backgroundColor: 'transparent' }]}>
+      <View style={{ marginBottom: Spacing.xl }}>
+        <AppHeader />
+      </View>
       <View style={{ alignItems: 'center' }}>
         <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
           Subscriptions

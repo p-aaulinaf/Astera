@@ -1,3 +1,4 @@
+import { AppHeader } from '@/components/app-header';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Colors } from '@/constants/colors';
@@ -134,7 +135,8 @@ export default function SettingsScreen() {
         style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '40%' }}
         pointerEvents="none"
       />
-      <ScrollView contentContainerStyle={{ padding: Spacing.xl, paddingTop: insets.top + Spacing.xxl + Spacing.sm, gap: Spacing.xxl, paddingBottom: 60 }}>
+      <ScrollView contentContainerStyle={{ padding: Spacing.xl, paddingTop: insets.top + Spacing.xl, gap: Spacing.xxl, paddingBottom: 60 }}>
+        <AppHeader showSettingsIcon={false} />
         {/* Profile header -- the missing anchor every other screen had and this one didn't */}
         <View style={{ alignItems: 'center' }}>
           <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, marginBottom: Spacing.sm }}>

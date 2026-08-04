@@ -35,10 +35,6 @@ export default function LoginScreen() {
     router.replace('/');
   }
 
-  // Sends a real reset email via Supabase. Note: the link in that email currently
-  // has nowhere to land -- there's no screen yet wired up to catch the deep link
-  // and let someone set a new password. That's a separate follow-up, not covered
-  // by this change; this only covers the "request a reset" half of the flow.
   async function handleForgotPassword() {
     if (!email) {
       setErrorMsg('Enter your email above, then tap "Forgot password?"');
@@ -59,13 +55,14 @@ export default function LoginScreen() {
 
   return (
     <ThemedView style={{ flex: 1, backgroundColor: Colors.background }}>
-      {/* Subtle warm glow behind the hero section only -- ambient, not decorative */}
+      {/* Same 3-stop gradient technique as signup, calibrated lighter here --
+          paler peach, shorter spread, so signup reads more prominent by comparison. */}
       <LinearGradient
-        colors={['#F6EAE0', 'rgba(246, 234, 224, 0)']}
-        locations={[0, 1]}
+        colors={['#F2D9C4', '#FBEEE3', Colors.background]}
+        locations={[0, 0.45, 1]}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
-        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '30%' }}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '65%' }}
         pointerEvents="none"
       />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
@@ -73,16 +70,15 @@ export default function LoginScreen() {
           contentContainerStyle={{ flexGrow: 1, padding: Spacing.xl, paddingBottom: insets.bottom + Spacing.xl }}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Hero: logo, wordmark, tagline as one tightly-grouped unit, sitting a
-              fixed distance below the safe area rather than centered in empty space */}
-          <View style={{ alignItems: 'center', marginTop: insets.top + 60, marginBottom: 40 }}>
+          {/* Logo + tagline only -- no separate "Astera" text heading, since the
+              logo image already includes the wordmark. */}
+          <View style={{ alignItems: 'center', marginTop: insets.top + 50, marginBottom: 36 }}>
             <Image
               source={require('../../../assets/images/astera-logos/astera-logo-dark.png')}
-              style={{ width: 200, height: 134 }}
+              style={{ width: 180, height: 120 }}
               resizeMode="contain"
             />
-            
-            <ThemedText style={{ fontSize: 16, color: Colors.textSecondary, textAlign: 'center', marginTop: 6 }}>
+            <ThemedText style={{ fontSize: 16, color: Colors.textSecondary, textAlign: 'center', marginTop: 10 }}>
               Stay ahead of every renewal.
             </ThemedText>
           </View>
@@ -91,7 +87,7 @@ export default function LoginScreen() {
             Email address
           </ThemedText>
           <TextInput
-            placeholder="paulina@email.com"
+            placeholder="name@email.com"
             placeholderTextColor={Colors.cardBorder}
             autoCapitalize="none"
             autoCorrect={false}
@@ -142,7 +138,7 @@ export default function LoginScreen() {
             </Pressable>
           </View>
 
-          <Pressable onPress={handleForgotPassword} disabled={loading} style={{ alignSelf: 'flex-end', marginTop: 8 }}>
+          <Pressable onPress={handleForgotPassword} disabled={loading} style={{ alignSelf: 'flex-end', marginTop: 4 }}>
             <ThemedText style={{ color: Colors.textSecondary, fontSize: FontSize.small, fontWeight: FontWeight.semibold }}>
               Forgot password?
             </ThemedText>
@@ -180,7 +176,7 @@ export default function LoginScreen() {
             </ThemedText>
           </Pressable>
 
-          <Pressable onPress={() => router.push('/(auth)/signup')} style={{ marginTop: Spacing.xl, alignItems: 'center' }}>
+          <Pressable onPress={() => router.push('/(auth)/signup')} style={{ marginTop: 44, alignItems: 'center' }}>
             <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
               New to Astera?
             </ThemedText>

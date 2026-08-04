@@ -1,19 +1,26 @@
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Colors } from '@/constants/colors';
-import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
+import { FontSize, FontWeight, Spacing } from '@/constants/theme';
 import { supabase } from '@/lib/supabase';
 import { PROVINCES, ProvinceCode } from '@/lib/taxRates';
 import { shared } from '@/styles/shared';
-import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Picker } from '@react-native-picker/picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
-import { Image, Modal, Pressable, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import { Image, Modal, Platform, Pressable, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const STEPS = ['name', 'dob', 'province', 'email', 'password'] as const;
+const STEPS = ['name', 'birthday-province', 'email', 'password'] as const;
+
+const SUBTITLES: Record<(typeof STEPS)[number], string> = {
+  name: "We'll personalize your dashboard.",
+  'birthday-province': "We'll calculate accurate taxes and confirm you're eligible.",
+  email: "We'll send renewal reminders and receipts here.",
+  password: 'Just one last step.',
+};
 
 function calculateAge(dob: Date): number {
   const today = new Date();
@@ -25,36 +32,22 @@ function calculateAge(dob: Date): number {
   return age;
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-// A real heuristic, not decorative -- length + character variety. Not a security
-// guarantee, just useful live feedback while typing.
-function passwordStrength(pw: string): { label: string; color: string } | null {
-  if (!pw) return null;
-  let score = 0;
-  if (pw.length >= 8) score++;
-  if (pw.length >= 12) score++;
-  if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score++;
-  if (/[0-9]/.test(pw)) score++;
-  if (/[^A-Za-z0-9]/.test(pw)) score++;
-  if (score <= 1) return { label: 'Weak', color: Colors.alert };
-  if (score <= 3) return { label: 'Good', color: Colors.warning };
-  return { label: 'Strong', color: Colors.success };
-}
+const PROVINCE_NAME: Record<ProvinceCode, string> = Object.fromEntries(
+  PROVINCES.map((p) => [p.code, p.name])
+) as Record<ProvinceCode, string>;
 
 export default function SignupScreen() {
+  const insets = useSafeAreaInsets();
   const [step, setStep] = useState(0);
-  const [complete, setComplete] = useState(false);
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const lastNameRef = useRef<TextInput>(null);
   const [dateOfBirth, setDateOfBirth] = useState<Date | null>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [province, setProvince] = useState<ProvinceCode>('ON');
+  const [province, setProvince] = useState<ProvinceCode | null>(null);
+  const [showProvinceSheet, setShowProvinceSheet] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -76,10 +69,14 @@ export default function SignupScreen() {
         setErrorMsg('You must be 18 or older to create an account.');
         return;
       }
+      if (!province) {
+        setErrorMsg('Please select your province.');
+        return;
+      }
     }
 
-    if (step === 3 && !EMAIL_RE.test(email.trim())) {
-      setErrorMsg('Please enter a valid email address.');
+    if (step === 2 && !email.trim()) {
+      setErrorMsg('Please enter your email.');
       return;
     }
 
@@ -112,7 +109,7 @@ export default function SignupScreen() {
           full_name: firstName.trim(),
           last_name: lastName.trim(),
           date_of_birth: dateOfBirth?.toISOString().split('T')[0],
-          province,
+          province: province ?? 'ON',
         },
       },
     });
@@ -122,257 +119,284 @@ export default function SignupScreen() {
       setErrorMsg(error.message);
       return;
     }
-    setComplete(true);
-  }
-
-  if (complete) {
-    return (
-      <ThemedView style={{ flex: 1, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center', padding: Spacing.xl }}>
-        <LinearGradient
-          colors={['#F2DDC4', '#F7E7D8', '#FBF3EC', 'rgba(251, 243, 236, 0)']}
-          locations={[0, 0.3, 0.65, 1]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 0, y: 1 }}
-          style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '55%' }}
-          pointerEvents="none"
-        />
-        <Image
-          source={require('../../../assets/images/astera-logos/astera-logo-dark.png')}
-          style={{ width: 110, height: 110, marginBottom: Spacing.xl }}
-          resizeMode="contain"
-        />
-        <ThemedText type="title" style={{ fontSize: 26, fontWeight: FontWeight.bold, color: Colors.text, textAlign: 'center' }}>
-          Welcome to Astera
-        </ThemedText>
-        <ThemedText style={{ fontSize: FontSize.input, color: Colors.textSecondary, textAlign: 'center', marginTop: 8, marginBottom: Spacing.xxl }}>
-          Your dashboard is ready.
-        </ThemedText>
-        <Pressable
-          style={[shared.buttonPrimary, { width: '100%', height: 54, borderRadius: Radius.lg, justifyContent: 'center' }]}
-          onPress={() => router.replace('/')}
-        >
-          <ThemedText style={[shared.buttonPrimaryText, { fontWeight: FontWeight.semibold }]}>Continue</ThemedText>
-        </Pressable>
-      </ThemedView>
-    );
+    router.replace('/');
   }
 
   return (
-    <ThemedView style={{ flex: 1, backgroundColor: Colors.background, justifyContent: 'center', padding: Spacing.xl }}>
-      <Image
-        source={require('../../../assets/images/astera-logos/astera-logo-dark.png')}
-        style={{ width: 44, height: 44, alignSelf: 'center', marginBottom: Spacing.lg }}
-        resizeMode="contain"
+    <ThemedView style={{ flex: 1, backgroundColor: Colors.background }}>
+      {/* Subtle 3-stop warm gradient across the whole screen, matching login --
+          peach glow at top, easing to near-white, then white. */}
+      <LinearGradient
+        colors={['#F2D9C4', '#FBEEE3', Colors.background]}
+        locations={[0, 0.45, 1]}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '65%' }}
+        pointerEvents="none"
       />
 
-      <View style={{ flexDirection: 'row', gap: 6, marginBottom: Spacing.xl }}>
-        {STEPS.map((s, i) => (
-          <View
-            key={s}
-            style={{
-              flex: 1,
-              height: 6,
-              borderRadius: 3,
-              backgroundColor: i <= step ? Colors.accent : Colors.cardBorder,
-            }}
+      <View style={{ flex: 1, padding: Spacing.xl }}>
+        {/* Logo bumped up ~30%, tighter gap to the step indicator -- one
+            compressed hero unit instead of drifting in empty space. */}
+        <View style={{ alignItems: 'center', marginTop: insets.top + 8 }}>
+          <Image
+            source={require('../../../assets/images/astera-logos/astera-icon-dark.png')}
+            style={{ width: 88, height: 88 }}
+            resizeMode="contain"
           />
-        ))}
-      </View>
+        </View>
 
-      {step === 0 && (
-        <>
-          <ThemedText type="title" style={{ color: Colors.text, fontSize: 26, fontWeight: FontWeight.bold, lineHeight: 32 }}>
-            What's your name?
+        <View style={{ marginTop: 12, marginBottom: 20 }}>
+          <ThemedText style={{ fontSize: 12, color: Colors.textSecondary, textAlign: 'center', marginBottom: 6 }}>
+            Step {step + 1} of {STEPS.length}
           </ThemedText>
-          <ThemedText style={{ color: Colors.textSecondary, fontSize: FontSize.input, marginTop: 6, marginBottom: Spacing.lg }}>
-            Let's personalize your Astera experience.
-          </ThemedText>
-          <TextInput
-            placeholder="First name"
-            placeholderTextColor={Colors.textSecondary}
-            autoCapitalize="words"
-            returnKeyType="next"
-            value={firstName}
-            onChangeText={setFirstName}
-            onSubmitEditing={() => lastNameRef.current?.focus()}
-            style={[shared.input, { marginBottom: Spacing.md, height: 56, borderRadius: Radius.md }]}
-          />
-          <TextInput
-            ref={lastNameRef}
-            placeholder="Last name"
-            placeholderTextColor={Colors.textSecondary}
-            autoCapitalize="words"
-            returnKeyType="done"
-            value={lastName}
-            onChangeText={setLastName}
-            onSubmitEditing={goNext}
-            style={[shared.input, { height: 56, borderRadius: Radius.md }]}
-          />
-        </>
-      )}
+          <View style={{ height: 4, backgroundColor: Colors.cardBorder, borderRadius: 2, overflow: 'hidden' }}>
+            <View
+              style={{
+                height: '100%',
+                width: `${((step + 1) / STEPS.length) * 100}%`,
+                backgroundColor: Colors.accent,
+                borderRadius: 2,
+              }}
+            />
+          </View>
+        </View>
 
-      {step === 1 && (
-        <>
-          <ThemedText type="title" style={{ color: Colors.text, fontSize: 26, fontWeight: FontWeight.bold, lineHeight: 32 }}>
-            What's your date of birth?
-          </ThemedText>
-          <ThemedText style={{ color: Colors.textSecondary, fontSize: FontSize.input, marginTop: 6, marginBottom: Spacing.lg }}>
-            Used only to confirm eligibility.
-          </ThemedText>
-          <Pressable
-            style={[shared.input, { height: 56, borderRadius: Radius.md, justifyContent: 'center', flexDirection: 'row', alignItems: 'center' }]}
-            onPress={() => setShowDatePicker(true)}
-          >
-            <ThemedText style={{ color: dateOfBirth ? Colors.text : Colors.textSecondary, flex: 1 }}>
-              {dateOfBirth ? dateOfBirth.toDateString() : 'Select date of birth'}
+        {step === 0 && (
+          <>
+            <ThemedText type="title" style={{ color: Colors.text }}>
+              What's your name?
             </ThemedText>
-            <Ionicons name="calendar-outline" size={18} color={Colors.textSecondary} />
-          </Pressable>
+            <ThemedText style={{ color: Colors.textSecondary, fontSize: 14, marginTop: 4, marginBottom: 20 }}>
+              {SUBTITLES.name}
+            </ThemedText>
 
-          {/* Bottom-sheet style date picker instead of an inline text field --
-              tap opens a modal sheet with the wheel picker and a Done button. */}
-          <Modal visible={showDatePicker} transparent animationType="slide" onRequestClose={() => setShowDatePicker(false)}>
-            <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)' }} onPress={() => setShowDatePicker(false)} />
-            <View style={{ backgroundColor: Colors.cardBackground, borderTopLeftRadius: Radius.hero, borderTopRightRadius: Radius.hero, paddingBottom: Spacing.xl }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'flex-end', padding: Spacing.md }}>
-                <Pressable onPress={() => setShowDatePicker(false)}>
-                  <ThemedText style={{ color: Colors.accent, fontWeight: FontWeight.semibold, fontSize: FontSize.input }}>Done</ThemedText>
+            <ThemedText style={{ color: Colors.text, fontSize: 14, fontWeight: FontWeight.semibold, marginBottom: 6 }}>
+              First name
+            </ThemedText>
+            <TextInput
+              placeholder="First name"
+              placeholderTextColor={Colors.cardBorder}
+              autoFocus
+              value={firstName}
+              onChangeText={setFirstName}
+              style={[shared.input, { height: 54, marginBottom: Spacing.md }]}
+            />
+            <ThemedText style={{ color: Colors.text, fontSize: 14, fontWeight: FontWeight.semibold, marginBottom: 6 }}>
+              Last name
+            </ThemedText>
+            <TextInput
+              placeholder="Last name"
+              placeholderTextColor={Colors.cardBorder}
+              value={lastName}
+              onChangeText={setLastName}
+              style={[shared.input, { height: 54 }]}
+            />
+          </>
+        )}
+
+        {step === 1 && (
+          <>
+            <ThemedText type="title" style={{ color: Colors.text }}>
+              Birthday & province
+            </ThemedText>
+            <ThemedText style={{ color: Colors.textSecondary, fontSize: 14, marginTop: 4, marginBottom: 20 }}>
+              {SUBTITLES['birthday-province']}
+            </ThemedText>
+
+            {/* Bottom sheet, matching Province -- keeps the page layout completely
+                stable while open, instead of the picker pushing content down. */}
+            <ThemedText style={{ color: Colors.text, fontSize: 14, fontWeight: FontWeight.semibold, marginBottom: 6 }}>
+              Birthday
+            </ThemedText>
+            <Pressable
+              style={[shared.input, { height: 54, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.md }]}
+              onPress={() => setShowDatePicker(true)}
+            >
+              <ThemedText style={{ color: dateOfBirth ? Colors.text : Colors.cardBorder }}>
+                {dateOfBirth ? dateOfBirth.toDateString() : 'Select date of birth'}
+              </ThemedText>
+              <ThemedText style={{ color: Colors.textSecondary }}>›</ThemedText>
+            </Pressable>
+
+            <Modal visible={showDatePicker} transparent animationType="slide">
+              <Pressable
+                style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'flex-end' }}
+                onPress={() => setShowDatePicker(false)}
+              >
+                <Pressable
+                  style={{ backgroundColor: Colors.cardBackground, borderTopLeftRadius: 20, borderTopRightRadius: 20 }}
+                  onPress={(e) => e.stopPropagation()}
+                >
+                  <View style={{ padding: Spacing.lg, borderBottomWidth: 0.5, borderBottomColor: Colors.cardBorder, alignItems: 'center' }}>
+                    <ThemedText style={{ fontWeight: FontWeight.semibold, color: Colors.text }}>Select birthday</ThemedText>
+                  </View>
+                  <DateTimePicker
+                    value={dateOfBirth ?? new Date(2000, 0, 1)}
+                    mode="date"
+                    maximumDate={new Date()}
+                    display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                    textColor={Colors.text}
+                    onChange={(event, date) => {
+                      if (date) setDateOfBirth(date);
+                      if (Platform.OS === 'android') setShowDatePicker(false);
+                    }}
+                  />
+                  <Pressable
+                    onPress={() => setShowDatePicker(false)}
+                    style={{ alignItems: 'center', paddingVertical: Spacing.md, borderTopWidth: 0.5, borderTopColor: Colors.cardBorder }}
+                  >
+                    <ThemedText style={{ color: Colors.accent, fontWeight: FontWeight.semibold }}>Done</ThemedText>
+                  </Pressable>
                 </Pressable>
-              </View>
-              <View style={{ alignItems: 'center' }}>
-                <DateTimePicker
-                  value={dateOfBirth ?? new Date(2000, 0, 1)}
-                  mode="date"
-                  maximumDate={new Date()}
-                  display="spinner"
-                  textColor={Colors.text}
-                  style={{ width: 320, alignSelf: 'center' }}
-                  onChange={(event, date) => {
-                    if (date) setDateOfBirth(date);
-                  }}
-                />
-              </View>
-            </View>
-          </Modal>
-        </>
-      )}
+              </Pressable>
+            </Modal>
 
-      {step === 2 && (
-        <>
-          <ThemedText type="title" style={{ color: Colors.text, fontSize: 26, fontWeight: FontWeight.bold, lineHeight: 32 }}>
-            Where do you live?
-          </ThemedText>
-          <ThemedText style={{ color: Colors.textSecondary, fontSize: FontSize.input, marginTop: 6, marginBottom: Spacing.lg }}>
-            We'll automatically calculate taxes on subscriptions.
-          </ThemedText>
-          <View style={[shared.card, { padding: Spacing.sm }]}>
-            <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, paddingHorizontal: Spacing.sm, paddingTop: Spacing.xs }}>
+            <ThemedText style={{ color: Colors.text, fontSize: 14, fontWeight: FontWeight.semibold, marginBottom: 6 }}>
               Province
             </ThemedText>
-            {/* Fixed height matters here -- the picker wheel needs real room to
-                render and respond to taps, unlike a single-line text input. */}
-            <View style={{ height: 170, justifyContent: 'center' }}>
-              <Picker
-                selectedValue={province}
-                onValueChange={(value) => setProvince(value as ProvinceCode)}
-                style={{ color: Colors.text }}
-                itemStyle={{ color: Colors.text }}
-              >
-                {PROVINCES.map((p) => (
-                  <Picker.Item key={p.code} label={p.name} value={p.code} />
-                ))}
-              </Picker>
-            </View>
-          </View>
-        </>
-      )}
+            <Pressable
+              style={[shared.input, { height: 54, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
+              onPress={() => setShowProvinceSheet(true)}
+            >
+              <ThemedText style={{ color: province ? Colors.text : Colors.cardBorder }}>
+                {province ? PROVINCE_NAME[province] : 'Select province'}
+              </ThemedText>
+              <ThemedText style={{ color: Colors.textSecondary }}>›</ThemedText>
+            </Pressable>
 
-      {step === 3 && (
-        <>
-          <ThemedText type="title" style={{ color: Colors.text, fontSize: 26, fontWeight: FontWeight.bold, lineHeight: 32 }}>
-            What's your email?
-          </ThemedText>
-          <ThemedText style={{ color: Colors.textSecondary, fontSize: FontSize.input, marginTop: 6, marginBottom: Spacing.lg }}>
-            We'll send receipts and secure your account.
-          </ThemedText>
-          <View style={{ position: 'relative', justifyContent: 'center' }}>
+            {dateOfBirth && province && (
+              <ThemedText style={{ color: Colors.success, fontSize: 13, marginTop: Spacing.md }}>
+                Great — we'll calculate your taxes accurately from day one.
+              </ThemedText>
+            )}
+
+            {/* Province picker as a bottom sheet, not another permanently-open wheel */}
+            <Modal visible={showProvinceSheet} transparent animationType="slide">
+              <Pressable
+                style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'flex-end' }}
+                onPress={() => setShowProvinceSheet(false)}
+              >
+                <Pressable
+                  style={{ backgroundColor: Colors.cardBackground, borderTopLeftRadius: 20, borderTopRightRadius: 20 }}
+                  onPress={(e) => e.stopPropagation()}
+                >
+                  <View style={{ padding: Spacing.lg, borderBottomWidth: 0.5, borderBottomColor: Colors.cardBorder, alignItems: 'center' }}>
+                    <ThemedText style={{ fontWeight: FontWeight.semibold, color: Colors.text }}>Select province</ThemedText>
+                  </View>
+                  <Picker
+                    selectedValue={province ?? 'ON'}
+                    onValueChange={(value) => setProvince(value as ProvinceCode)}
+                    itemStyle={{ color: Colors.text }}
+                  >
+                    {PROVINCES.map((p) => (
+                      <Picker.Item key={p.code} label={p.name} value={p.code} />
+                    ))}
+                  </Picker>
+                  <Pressable
+                    onPress={() => setShowProvinceSheet(false)}
+                    style={{ alignItems: 'center', paddingVertical: Spacing.md, borderTopWidth: 0.5, borderTopColor: Colors.cardBorder }}
+                  >
+                    <ThemedText style={{ color: Colors.accent, fontWeight: FontWeight.semibold }}>Done</ThemedText>
+                  </Pressable>
+                </Pressable>
+              </Pressable>
+            </Modal>
+          </>
+        )}
+
+        {step === 2 && (
+          <>
+            <ThemedText type="title" style={{ color: Colors.text }}>
+              What's your email?
+            </ThemedText>
+            <ThemedText style={{ color: Colors.textSecondary, fontSize: 14, marginTop: 4, marginBottom: 20 }}>
+              {SUBTITLES.email}
+            </ThemedText>
+            <ThemedText style={{ color: Colors.text, fontSize: 14, fontWeight: FontWeight.semibold, marginBottom: 6 }}>
+              Email
+            </ThemedText>
             <TextInput
-              placeholder="Email"
-              placeholderTextColor={Colors.textSecondary}
+              placeholder="name@email.com"
+              placeholderTextColor={Colors.cardBorder}
+              autoFocus
               autoCapitalize="none"
-              autoCorrect={false}
               keyboardType="email-address"
               value={email}
               onChangeText={setEmail}
-              style={[shared.input, { height: 56, borderRadius: Radius.md, paddingRight: 40 }]}
+              style={[shared.input, { height: 54 }]}
             />
-            {EMAIL_RE.test(email.trim()) && (
-              <Ionicons
-                name="checkmark-circle"
-                size={22}
-                color={Colors.success}
-                style={{ position: 'absolute', right: Spacing.md }}
-              />
-            )}
-          </View>
-        </>
-      )}
+          </>
+        )}
 
-      {step === 4 && (
-        <>
-          <ThemedText type="title" style={{ color: Colors.text, fontSize: 26, fontWeight: FontWeight.bold, lineHeight: 32 }}>
-            Create a password
-          </ThemedText>
-          <ThemedText style={{ color: Colors.textSecondary, fontSize: FontSize.input, marginTop: 6, marginBottom: Spacing.lg }}>
-            Create a secure password to protect your data.
-          </ThemedText>
-          <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.cardBackground, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.cardBorder, height: 56, paddingHorizontal: Spacing.md }}>
+        {step === 3 && (
+          <>
+            <ThemedText type="title" style={{ color: Colors.text }}>
+              Create a password
+            </ThemedText>
+            <ThemedText style={{ color: Colors.textSecondary, fontSize: 14, marginTop: 4, marginBottom: 20 }}>
+              {SUBTITLES.password}
+            </ThemedText>
+            <ThemedText style={{ color: Colors.text, fontSize: 14, fontWeight: FontWeight.semibold, marginBottom: 6 }}>
+              Password
+            </ThemedText>
             <TextInput
               placeholder="Password"
-              placeholderTextColor={Colors.textSecondary}
-              secureTextEntry={!showPassword}
+              placeholderTextColor={Colors.cardBorder}
+              autoFocus
+              secureTextEntry
               value={password}
               onChangeText={setPassword}
-              style={{ flex: 1, fontSize: FontSize.input, color: Colors.text }}
+              style={[shared.input, { height: 54 }]}
             />
-            <Pressable onPress={() => setShowPassword(!showPassword)} hitSlop={8}>
-              <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={Colors.textSecondary} />
-            </Pressable>
-          </View>
-          {passwordStrength(password) && (
-            <ThemedText style={{ fontSize: FontSize.small, color: passwordStrength(password)!.color, fontWeight: FontWeight.semibold, marginTop: 6 }}>
-              {passwordStrength(password)!.label}
+          </>
+        )}
+
+        {errorMsg ? <ThemedText style={[shared.errorText, { marginTop: Spacing.md }]}>{errorMsg}</ThemedText> : null}
+
+        <View style={{ flexDirection: 'row', gap: Spacing.md, marginTop: 28 }}>
+          <Pressable
+            style={{
+              flex: 1,
+              height: 54,
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: '#E3E8EC',
+              justifyContent: 'center',
+              alignItems: 'center',
+            }}
+            onPress={goBack}
+          >
+            <ThemedText style={{ color: Colors.text, fontWeight: FontWeight.semibold }}>Back</ThemedText>
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [
+              {
+                flex: 1,
+                height: 54,
+                borderRadius: 16,
+                backgroundColor: Colors.accent,
+                justifyContent: 'center',
+                alignItems: 'center',
+                opacity: pressed || loading ? 0.85 : 1,
+              },
+            ]}
+            onPress={step === STEPS.length - 1 ? handleSignup : goNext}
+            disabled={loading}
+          >
+            <ThemedText style={{ color: Colors.white, fontWeight: FontWeight.semibold, fontSize: FontSize.input }}>
+              {step === STEPS.length - 1 ? (loading ? 'Creating...' : 'Create account') : 'Next'}
             </ThemedText>
-          )}
-        </>
-      )}
+          </Pressable>
+        </View>
 
-      {errorMsg ? <ThemedText style={[shared.errorText, { marginTop: Spacing.md }]}>{errorMsg}</ThemedText> : null}
-
-      <View style={{ flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.xl }}>
-        <Pressable
-          onPress={goBack}
-          style={[shared.buttonOutline, { flex: 1, height: 52, borderRadius: Radius.lg, justifyContent: 'center' }]}
-        >
-          <ThemedText style={{ color: Colors.text, fontWeight: FontWeight.semibold, textAlign: 'center' }}>Back</ThemedText>
-        </Pressable>
-        <Pressable
-          style={[shared.buttonPrimary, { flex: 1, height: 52, borderRadius: Radius.lg, justifyContent: 'center' }]}
-          onPress={step === 4 ? handleSignup : goNext}
-          disabled={loading}
-        >
-          <ThemedText style={[shared.buttonPrimaryText, { fontWeight: FontWeight.semibold, textAlign: 'center' }]}>
-            {step === 4 ? (loading ? 'Creating...' : 'Sign Up') : 'Next'}
+        <Pressable onPress={() => router.push('/(auth)/login')} style={{ marginTop: Spacing.lg }}>
+          <ThemedText style={{ textAlign: 'center', color: Colors.textSecondary, fontSize: 13 }}>
+            Already have an account?{'  '}
+            <ThemedText style={{ color: Colors.accent, fontWeight: FontWeight.semibold, fontSize: 13 }}>Log in</ThemedText>
           </ThemedText>
         </Pressable>
       </View>
-
-      <Pressable onPress={() => router.push('/(auth)/login')} style={{ marginTop: Spacing.lg }}>
-        <ThemedText style={{ textAlign: 'center', fontSize: FontSize.small, color: Colors.textSecondary }}>
-          Already have an account?{' '}
-          <ThemedText style={{ color: Colors.accent, fontWeight: FontWeight.semibold }}>Log in</ThemedText>
-        </ThemedText>
-      </Pressable>
     </ThemedView>
   );
 }

@@ -65,6 +65,7 @@ export default function RootLayout() {
             so the native Stack header stays off to avoid a duplicate header bar. */}
         <Stack.Screen name="subscription/add" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="subscription/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="notifications" options={{ headerShown: false }} />
       </Stack>
     </GestureHandlerRootView>
   );
