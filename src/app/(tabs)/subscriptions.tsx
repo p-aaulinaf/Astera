@@ -1,4 +1,6 @@
+import { AddButton } from '@/components/add-button';
 import { AppHeader } from '@/components/app-header';
+import { Skeleton } from '@/components/skeleton';
 import { SwipeableSubscriptionRow } from '@/components/swipeable-row';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -9,6 +11,7 @@ import { cancelReminder } from '@/lib/notifications';
 import { getPriceTiers } from '@/lib/pricingTiers';
 import { getLocalLogoAsset, getLogoOverrideColor } from '@/lib/subscriptionIcons';
 import { convertExpiredTrials } from '@/lib/subscriptionMaintenance';
+import { getMonthlyTotal } from '@/lib/subscriptionTotals';
 import { supabase } from '@/lib/supabase';
 import { ProvinceCode, withTax } from '@/lib/taxRates';
 import { shared } from '@/styles/shared';
@@ -162,11 +165,10 @@ export default function SubscriptionsScreen() {
     setRefreshing(false);
   }
 
-  const monthlyTotalPreTax = subscriptions.reduce(
-    (sum, sub) => sum + toMonthlyCAD(sub.cost, sub.frequency, sub.currency),
-    0
-  );
-  const monthlyTotal = withTax(monthlyTotalPreTax, province);
+  // Same definition used on Home now -- trials excluded, via the shared helper.
+  // This was previously computed independently here and included trials,
+  // which is why this screen and Home showed two different numbers.
+  const monthlyTotal = getMonthlyTotal(subscriptions, province);
 
   // Real savings detection: for any active monthly subscription that also has a
   // yearly tier in our curated pricing data, compute what switching would actually
@@ -231,13 +233,21 @@ export default function SubscriptionsScreen() {
       });
     }
 
-    const categoryTotals = Object.entries(grouped).map(([category, items]) => ({
+    // Billable-only (trials excluded), matching how monthlyTotal itself is now
+    // defined -- otherwise this percentage wouldn't add up against the hero number.
+    const billableGrouped: Record<string, typeof subscriptions> = {};
+    subscriptions.filter((s) => !s.is_trial).forEach((s) => {
+      if (!billableGrouped[s.category]) billableGrouped[s.category] = [];
+      billableGrouped[s.category].push(s);
+    });
+    const categoryTotals = Object.entries(billableGrouped).map(([category, items]) => ({
       category,
       total: items.reduce((sum, s) => sum + toMonthlyCAD(s.cost, s.frequency, s.currency), 0),
     }));
     const largestCategory = categoryTotals.sort((a, b) => b.total - a.total)[0];
-    if (largestCategory && monthlyTotalPreTax > 0) {
-      const pct = Math.round((largestCategory.total / monthlyTotalPreTax) * 100);
+    const billableMonthlyPreTax = categoryTotals.reduce((sum, c) => sum + c.total, 0);
+    if (largestCategory && billableMonthlyPreTax > 0) {
+      const pct = Math.round((largestCategory.total / billableMonthlyPreTax) * 100);
       candidates.push({
         text: `${largestCategory.category} is your largest category (${pct}%)`,
         color: Colors.textSecondary,
@@ -307,6 +317,13 @@ export default function SubscriptionsScreen() {
       <View style={{ marginBottom: Spacing.xl }}>
         <AppHeader />
       </View>
+      {loading ? (
+        <View style={{ alignItems: 'center', gap: 8 }}>
+          <Skeleton width={90} height={12} />
+          <Skeleton width={160} height={38} />
+          <Skeleton width={120} height={12} />
+        </View>
+      ) : (
       <View style={{ alignItems: 'center' }}>
         <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
           Subscriptions
@@ -334,6 +351,7 @@ export default function SubscriptionsScreen() {
           </View>
         )}
       </View>
+      )}
 
       {nextPayment && (
         <Pressable
@@ -629,27 +647,7 @@ export default function SubscriptionsScreen() {
       )}
       </View>
 
-      <Pressable
-        onPress={() => router.push('/subscription/add')}
-        style={{
-          position: 'absolute',
-          bottom: Spacing.xl,
-          right: Spacing.xl,
-          width: 50,
-          height: 50,
-          borderRadius: 25,
-          backgroundColor: Colors.accent,
-          alignItems: 'center',
-          justifyContent: 'center',
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: 3 },
-          shadowOpacity: 0.2,
-          shadowRadius: 6,
-          elevation: 5,
-        }}
-      >
-        <ThemedText style={{ color: Colors.white, fontSize: 25, lineHeight: 27 }}>+</ThemedText>
-      </Pressable>
+      <AddButton />
     </ThemedView>
   );
 }

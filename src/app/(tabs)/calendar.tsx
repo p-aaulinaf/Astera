@@ -1,4 +1,5 @@
 import { AppHeader } from '@/components/app-header';
+import { SkeletonRow } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Colors } from '@/constants/colors';
@@ -341,32 +342,42 @@ export default function CalendarScreen() {
         <View>
           <ThemedText style={[shared.sectionLabel, { marginBottom: Spacing.sm }]}>Upcoming renewals</ThemedText>
           <View style={{ gap: Spacing.sm }}>
-            {upcoming.map((sub) => (
-              <Pressable
-                key={sub.id}
-                style={[shared.row]}
-                onPress={() => {
-                  setSelectedDate(parseDateOnly(sub.next_charge_date));
-                  setVisibleMonth(new Date(parseDateOnly(sub.next_charge_date).getFullYear(), parseDateOnly(sub.next_charge_date).getMonth(), 1));
-                }}
-              >
-                <View style={{ gap: 2, flex: 1 }}>
-                  <ThemedText style={{ color: Colors.text, fontWeight: FontWeight.semibold }}>
-                    {sub.name}{sub.is_trial ? ' (trial)' : ''}
+            {loading ? (
+              <>
+                <SkeletonRow />
+                <SkeletonRow />
+                <SkeletonRow />
+              </>
+            ) : (
+              <>
+                {upcoming.map((sub) => (
+                  <Pressable
+                    key={sub.id}
+                    style={[shared.row]}
+                    onPress={() => {
+                      setSelectedDate(parseDateOnly(sub.next_charge_date));
+                      setVisibleMonth(new Date(parseDateOnly(sub.next_charge_date).getFullYear(), parseDateOnly(sub.next_charge_date).getMonth(), 1));
+                    }}
+                  >
+                    <View style={{ gap: 2, flex: 1 }}>
+                      <ThemedText style={{ color: Colors.text, fontWeight: FontWeight.semibold }}>
+                        {sub.name}{sub.is_trial ? ' (trial)' : ''}
+                      </ThemedText>
+                      <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                        {parseDateOnly(sub.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
+                      </ThemedText>
+                    </View>
+                    <ThemedText style={{ color: Colors.accent, fontWeight: FontWeight.semibold }}>
+                      ${withTax(toCAD(sub.cost, sub.currency), province).toFixed(2)}
+                    </ThemedText>
+                  </Pressable>
+                ))}
+                {upcoming.length === 0 && (
+                  <ThemedText style={{ color: Colors.textSecondary, textAlign: 'center', fontSize: FontSize.small, marginTop: Spacing.sm }}>
+                    No upcoming charges.
                   </ThemedText>
-                  <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-                    {parseDateOnly(sub.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
-                  </ThemedText>
-                </View>
-                <ThemedText style={{ color: Colors.accent, fontWeight: FontWeight.semibold }}>
-                  ${withTax(toCAD(sub.cost, sub.currency), province).toFixed(2)}
-                </ThemedText>
-              </Pressable>
-            ))}
-            {!loading && upcoming.length === 0 && (
-              <ThemedText style={{ color: Colors.textSecondary, textAlign: 'center', fontSize: FontSize.small, marginTop: Spacing.sm }}>
-                No upcoming charges.
-              </ThemedText>
+                )}
+              </>
             )}
           </View>
         </View>

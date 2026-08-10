@@ -1,11 +1,12 @@
 import { AppHeader } from '@/components/app-header';
+import { Skeleton } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Colors } from '@/constants/colors';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
-import { toMonthlyCAD } from '@/lib/dates';
+import { getBillableSubscriptions, getMonthlyTotal } from '@/lib/subscriptionTotals';
 import { supabase } from '@/lib/supabase';
-import { PROVINCES, ProvinceCode, withTax } from '@/lib/taxRates';
+import { PROVINCES, ProvinceCode } from '@/lib/taxRates';
 import { shared } from '@/styles/shared';
 import { Picker } from '@react-native-picker/picker';
 import Constants from 'expo-constants';
@@ -64,22 +65,30 @@ export default function SettingsScreen() {
   const [showProvincePicker, setShowProvincePicker] = useState(false);
   const [subscriptionCount, setSubscriptionCount] = useState(0);
   const [monthlyTotal, setMonthlyTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
 
   const loadData = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
     setName(user.user_metadata?.full_name ?? '');
     setEmail(user.email ?? '');
-    setProvince((user.user_metadata?.province as ProvinceCode) ?? null);
+    const userProvince = (user.user_metadata?.province as ProvinceCode) ?? null;
+    setProvince(userProvince);
     if (user.created_at) setMemberSince(new Date(user.created_at));
 
     const { data: subs } = await supabase.from('subscriptions').select('*').eq('is_active', true);
     if (subs) {
-      const billable = subs.filter((s) => !s.is_trial);
-      const preTax = billable.reduce((sum, s) => sum + toMonthlyCAD(s.cost, s.frequency, s.currency), 0);
-      setSubscriptionCount(subs.length);
-      setMonthlyTotal(withTax(preTax, (user.user_metadata?.province as ProvinceCode) ?? null));
+      // Same shared definition used on Home and Subscriptions -- this screen
+      // previously counted trials in subscriptionCount but excluded them from
+      // monthlyTotal, so its own two numbers didn't agree with each other.
+      const billable = getBillableSubscriptions(subs);
+      setSubscriptionCount(billable.length);
+      setMonthlyTotal(getMonthlyTotal(subs, userProvince));
     }
+    setLoading(false);
   }, []);
 
   useFocusEffect(
@@ -138,6 +147,15 @@ export default function SettingsScreen() {
       <ScrollView contentContainerStyle={{ padding: Spacing.xl, paddingTop: insets.top + Spacing.xl, gap: Spacing.xxl, paddingBottom: 60 }}>
         <AppHeader showSettingsIcon={false} />
         {/* Profile header -- the missing anchor every other screen had and this one didn't */}
+        {loading ? (
+          <View style={{ alignItems: 'center', gap: 8 }}>
+            <Skeleton width={70} height={12} />
+            <Skeleton width={56} height={56} radius={28} />
+            <Skeleton width={140} height={20} />
+            <Skeleton width={160} height={12} />
+            <Skeleton width={180} height={12} />
+          </View>
+        ) : (
         <View style={{ alignItems: 'center' }}>
           <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, marginBottom: Spacing.sm }}>
             Account
@@ -170,6 +188,7 @@ export default function SettingsScreen() {
             </ThemedText>
           )}
         </View>
+        )}
 
         <SectionGroup title="Profile">
           {editingName ? (

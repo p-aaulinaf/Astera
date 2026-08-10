@@ -1,4 +1,6 @@
+import { AddButton } from '@/components/add-button';
 import { AppHeader } from '@/components/app-header';
+import { Skeleton } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Colors } from '@/constants/colors';
@@ -7,6 +9,7 @@ import { daysUntil, formatDateOnly, parseDateOnly, rollForwardIfPast, toCAD, toM
 import { getPreviousMonthTotal, recordMonthlySnapshot } from '@/lib/monthlySnapshot';
 import { getLocalLogoAsset, getLogoOverrideColor } from '@/lib/subscriptionIcons';
 import { convertExpiredTrials } from '@/lib/subscriptionMaintenance';
+import { getBillableSubscriptions, getMonthlyTotal } from '@/lib/subscriptionTotals';
 import { supabase } from '@/lib/supabase';
 import { ProvinceCode, withTax } from '@/lib/taxRates';
 import { shared } from '@/styles/shared';
@@ -111,6 +114,25 @@ function formatMoney(amount: number, decimals = 2): string {
   return amount.toLocaleString('en-CA', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
+// Small uppercase, letter-spaced caption used for section labels and the "smart insight" /
+// "needs attention" style eyebrow text throughout the redesign -- Manrope semibold standing
+// in for what the mock used a mono face for.
+function Eyebrow({ children, color = Colors.textSecondary }: { children: React.ReactNode; color?: string }) {
+  return (
+    <ThemedText
+      style={{
+        fontSize: 10,
+        fontWeight: FontWeight.semibold,
+        letterSpacing: 1.2,
+        textTransform: 'uppercase',
+        color,
+      }}
+    >
+      {children}
+    </ThemedText>
+  );
+}
+
 // A small circular logo/initial avatar reused across dashboard rows so charges,
 // renewals, and upcoming items all read consistently instead of as plain text rows.
 function SubAvatar({ sub, size = 30 }: { sub: Pick<Subscription, 'name' | 'domain' | 'category'>; size?: number }) {
@@ -196,6 +218,81 @@ function RenewalRing({ daysLeft, cycleLength, color, size = 68 }: { daysLeft: nu
   );
 }
 
+type CategorySlice = { category: string; value: number; color: string; pct: number };
+
+// "Where it goes" donut -- a segmented ring built the same way as the renewal ring
+// (stacked strokes with a dash offset per segment) rather than a true conic-gradient,
+// since RN has no direct equivalent. Tapping a legend row updates the center label.
+function CategoryDonut({
+  slices,
+  selected,
+  onSelect,
+  size = 100,
+}: {
+  slices: CategorySlice[];
+  selected: number;
+  onSelect: (i: number) => void;
+  size?: number;
+}) {
+  const strokeWidth = 13;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  let cumulative = 0;
+  const sel = slices[selected] ?? slices[0];
+
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size} height={size}>
+        <Circle cx={size / 2} cy={size / 2} r={radius} stroke={Colors.cardBorder} strokeWidth={strokeWidth} fill="none" />
+        {slices.map((s, i) => {
+          const segmentLength = (s.pct / 100) * circumference;
+          const dashArray = `${segmentLength} ${circumference - segmentLength}`;
+          const dashOffset = circumference * (1 - cumulative / 100) + segmentLength - circumference;
+          cumulative += s.pct;
+          return (
+            <Circle
+              key={s.category}
+              cx={size / 2}
+              cy={size / 2}
+              r={radius}
+              stroke={s.color}
+              strokeWidth={strokeWidth}
+              fill="none"
+              strokeDasharray={dashArray}
+              strokeDashoffset={dashOffset}
+              opacity={i === selected ? 1 : 0.55}
+              rotation="-90"
+              origin={`${size / 2}, ${size / 2}`}
+            />
+          );
+        })}
+      </Svg>
+      <Pressable
+        onPress={() => onSelect(selected)}
+        style={{ position: 'absolute', alignItems: 'center', justifyContent: 'center' }}
+      >
+        <ThemedText style={{ fontSize: 15, fontWeight: FontWeight.bold, color: Colors.text }}>
+          ${formatMoney(sel?.value ?? 0, 0)}
+        </ThemedText>
+        <ThemedText style={{ fontSize: 8, letterSpacing: 0.8, textTransform: 'uppercase', color: Colors.textSecondary, marginTop: 2 }}>
+          {sel?.category ?? ''}
+        </ThemedText>
+      </Pressable>
+    </View>
+  );
+}
+
+// Unified shape for the "Needs attention" list -- due-today, trial-ending-soon, and
+// price-change items all render identically (tag pill + line + chevron) instead of
+// as three visually distinct banner styles.
+type AttentionItem = {
+  id: string;
+  sub: Subscription;
+  tag: string;
+  tagColor: string;
+  text: string;
+};
+
 export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
@@ -205,6 +302,8 @@ export default function DashboardScreen() {
   const [previousMonthTotal, setPreviousMonthTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [insightOpen, setInsightOpen] = useState(true);
+  const [selectedCat, setSelectedCat] = useState(0);
 
   async function loadData() {
     setLoading(true);
@@ -246,13 +345,11 @@ export default function DashboardScreen() {
     });
   }, []);
 
-  // Only count real, currently-charging subscriptions in "this month"
-  const billableSubscriptions = subscriptions.filter((sub) => !sub.is_trial);
-  const monthlyTotalPreTax = billableSubscriptions.reduce(
-    (sum, sub) => sum + toMonthlyCAD(sub.cost, sub.frequency, sub.currency),
-    0
-  );
-  const monthlyTotal = withTax(monthlyTotalPreTax, province);
+  // Only count real, currently-charging subscriptions in "this month" --
+  // this definition now lives in one shared place (lib/subscriptionTotals),
+  // used identically here and on the Subscriptions screen.
+  const billableSubscriptions = getBillableSubscriptions(subscriptions);
+  const monthlyTotal = getMonthlyTotal(subscriptions, province);
   const annualTotal = monthlyTotal * 12;
   const allTrials = subscriptions.filter((sub) => sub.is_trial);
 
@@ -304,6 +401,40 @@ export default function DashboardScreen() {
     return daysSinceChange >= 0 && daysSinceChange <= 14;
   });
 
+  // Merge the three alert kinds into one "Needs attention" list, in priority order:
+  // due today, then trials about to convert, then recent price moves.
+  const attentionItems: AttentionItem[] = [
+    ...dueToday.map((sub) => ({
+      id: `today-${sub.id}`,
+      sub,
+      tag: 'Due today',
+      tagColor: Colors.alert,
+      text: `$${formatMoney(withTax(toCAD(sub.cost, sub.currency), province))} · ${sub.category}`,
+    })),
+    ...trialEndingSoon.map((sub) => {
+      const days = daysUntilCount(sub.trial_end_date ?? sub.next_charge_date);
+      return {
+        id: `trial-${sub.id}`,
+        sub,
+        tag: `Trial ends in ${days} day${days === 1 ? '' : 's'}`,
+        tagColor: Colors.warning,
+        text: `Becomes $${formatMoney(withTax(toCAD(sub.cost, sub.currency), province))}/mo`,
+      };
+    }),
+    ...priceChanges.map((sub) => {
+      const newPrice = withTax(toCAD(sub.cost, sub.currency), province);
+      const oldPrice = withTax(toCAD(sub.previous_cost!, sub.currency), province);
+      const isIncrease = newPrice > oldPrice;
+      return {
+        id: `price-${sub.id}`,
+        sub,
+        tag: 'Price changed',
+        tagColor: isIncrease ? Colors.alert : Colors.success,
+        text: `$${formatMoney(oldPrice)} → $${formatMoney(newPrice)}/mo`,
+      };
+    }),
+  ];
+
   const dueThisWeekTotal = subscriptions
     .filter((sub) => {
       const d = daysUntilCount(sub.next_charge_date);
@@ -335,7 +466,7 @@ export default function DashboardScreen() {
     categoryTotals[sub.category] = (categoryTotals[sub.category] ?? 0) + monthly;
   });
 
-  const categoryBars = Object.entries(categoryTotals)
+  const categoryBars: CategorySlice[] = Object.entries(categoryTotals)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5)
     .map(([category, value]) => ({
@@ -344,6 +475,11 @@ export default function DashboardScreen() {
       color: CATEGORY_COLORS[category] ?? Colors.textSecondary,
       pct: monthlyTotal > 0 ? (value / monthlyTotal) * 100 : 0,
     }));
+
+  const monthDelta = previousMonthTotal !== null ? monthlyTotal - previousMonthTotal : null;
+  const prevMonthName = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).toLocaleDateString('en-CA', {
+    month: 'long',
+  });
 
   return (
     <ThemedView style={{ flex: 1, backgroundColor: Colors.background }}>
@@ -361,101 +497,168 @@ export default function DashboardScreen() {
       >
         <View style={{ gap: 22 }}>
           <AppHeader />
-          <View>
-            <ThemedText type="title" style={{ color: Colors.text, fontSize: 24 }}>
-              {getGreeting()}{firstName ? `, ${firstName}` : ''}
-            </ThemedText>
-            <ThemedText style={{ color: Colors.textSecondary, fontSize: FontSize.small, fontWeight: FontWeight.semibold, marginTop: 2 }}>
-              {new Date().toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' })}
-            </ThemedText>
+
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
+            <View style={{ gap: 6 }}>
+              <Eyebrow>{new Date().toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' })}</Eyebrow>
+              <ThemedText type="title" style={{ color: Colors.text, fontSize: 26, lineHeight: 31 }}>
+                {getGreeting()}
+                {firstName ? `,\n${firstName}` : ''}
+              </ThemedText>
+            </View>
+            {firstName ? (
+              <View
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 20,
+                  flexShrink: 0,
+                  backgroundColor: Colors.cardBackground,
+                  borderWidth: 0.5,
+                  borderColor: Colors.cardBorder,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <ThemedText style={{ fontWeight: FontWeight.semibold, color: Colors.text }}>
+                  {initials(firstName)}
+                </ThemedText>
+              </View>
+            ) : null}
           </View>
         </View>
 
-        <View style={[shared.card, { paddingVertical: 24, gap: 14, borderRadius: Radius.hero }]}>
-          <View style={{ gap: 4 }}>
-            <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-              Monthly subscriptions
-            </ThemedText>
-            <ThemedText style={{ fontSize: 40, fontWeight: FontWeight.bold, lineHeight: 48, color: Colors.accent }}>
-              ${formatMoney(monthlyTotal)}
-              <ThemedText style={{ fontSize: 16, fontWeight: FontWeight.regular, color: Colors.text }}> /mo</ThemedText>
-            </ThemedText>
-            {previousMonthTotal !== null && (() => {
-              const delta = monthlyTotal - previousMonthTotal;
-              if (Math.abs(delta) < 0.01) {
-                return (
-                  <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-                    No change from last month
-                  </ThemedText>
-                );
-              }
-              const isIncrease = delta > 0;
-              const prevMonthName = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1)
-                .toLocaleDateString('en-CA', { month: 'long' });
-              return (
-                <ThemedText
-                  style={{
-                    fontSize: FontSize.small,
-                    fontWeight: FontWeight.semibold,
-                    // An increase isn't an error, so it doesn't get alarm red -- only genuine
-                    // savings (a decrease) earns the green. A spending increase is just a fact.
-                    color: isIncrease ? Colors.textSecondary : Colors.success,
-                  }}
-                >
-                  {isIncrease ? '+' : '-'}${formatMoney(Math.abs(delta))} vs {prevMonthName}
-                </ThemedText>
-              );
-            })()}
+        {loading ? (
+          <View style={[shared.card, { paddingVertical: 24, gap: 14, borderRadius: Radius.hero }]}>
+            <View style={{ gap: 8 }}>
+              <Skeleton width={140} height={12} />
+              <Skeleton width={180} height={40} />
+            </View>
+            <View style={{ flexDirection: 'row', borderTopWidth: 0.5, borderTopColor: Colors.cardBorder, paddingTop: 14, gap: 20 }}>
+              <View style={{ flex: 1, gap: 6 }}>
+                <Skeleton width={30} height={14} />
+                <Skeleton width={50} height={11} />
+              </View>
+              <View style={{ flex: 1, gap: 6 }}>
+                <Skeleton width={50} height={14} />
+                <Skeleton width={60} height={11} />
+              </View>
+              <View style={{ flex: 1, gap: 6 }}>
+                <Skeleton width={40} height={14} />
+                <Skeleton width={70} height={11} />
+              </View>
+            </View>
           </View>
-
-          <View
-            style={{
-              flexDirection: 'row',
-              borderTopWidth: 0.5,
-              borderTopColor: Colors.cardBorder,
-              paddingTop: 14,
-            }}
-          >
-            <View style={{ flex: 1, gap: 2 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <ThemedText style={{ fontSize: FontSize.small, fontWeight: FontWeight.semibold, color: Colors.text }}>
-                  {billableSubscriptions.length}
+        ) : (
+          <View style={[shared.card, { paddingVertical: 24, gap: 16, borderRadius: Radius.hero }]}>
+            <View style={{ gap: 6 }}>
+              <Eyebrow>Monthly subscriptions · CAD</Eyebrow>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 12, marginTop: 4 }}>
+                <ThemedText style={{ fontSize: 42, fontWeight: FontWeight.bold, lineHeight: 46, color: Colors.text }}>
+                  ${formatMoney(monthlyTotal)}
                 </ThemedText>
-                {allTrials.length > 0 && (
-                  <View style={{ backgroundColor: Colors.background, paddingHorizontal: 6, paddingVertical: 1, borderRadius: Radius.sm }}>
-                    <ThemedText style={{ fontSize: 10, color: Colors.textSecondary, fontWeight: FontWeight.semibold }}>
-                      +{allTrials.length} trial{allTrials.length === 1 ? '' : 's'}
+                {monthDelta !== null && Math.abs(monthDelta) >= 0.01 && (
+                  <View
+                    style={{
+                      paddingHorizontal: 9,
+                      paddingVertical: 4,
+                      borderRadius: 999,
+                      backgroundColor: monthDelta > 0 ? '#FAECEA' : '#F3F8F5',
+                      marginBottom: 6,
+                    }}
+                  >
+                    <ThemedText
+                      style={{
+                        fontSize: 11,
+                        fontWeight: FontWeight.semibold,
+                        color: monthDelta > 0 ? Colors.alert : Colors.success,
+                      }}
+                    >
+                      {monthDelta > 0 ? '↑' : '↓'} ${formatMoney(Math.abs(monthDelta))}
                     </ThemedText>
                   </View>
                 )}
               </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                <Ionicons name="checkmark-circle-outline" size={11} color={Colors.textSecondary} />
-                <ThemedText style={{ fontSize: 11, color: Colors.textSecondary }}>Active</ThemedText>
-              </View>
-            </View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <ThemedText style={{ fontSize: FontSize.small, fontWeight: FontWeight.semibold, color: Colors.text }}>
-                ${formatMoney(annualTotal, 0)}
+              <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                {monthDelta === null
+                  ? ' '
+                  : Math.abs(monthDelta) < 0.01
+                  ? 'No change from last month'
+                  : `vs ${prevMonthName}`}
               </ThemedText>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                <Ionicons name="calendar-outline" size={11} color={Colors.textSecondary} />
-                <ThemedText style={{ fontSize: 11, color: Colors.textSecondary }}>Per year</ThemedText>
-              </View>
             </View>
-            {dueThisWeekTotal > 0 && (
-              <View style={{ flex: 1, gap: 2 }}>
-                <ThemedText style={{ fontSize: FontSize.small, fontWeight: FontWeight.semibold, color: Colors.text }}>
+
+            <View style={{ flexDirection: 'row', borderTopWidth: 0.5, borderTopColor: Colors.cardBorder, paddingTop: 16 }}>
+              <View style={{ flex: 1, gap: 4, paddingRight: 12 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <ThemedText style={{ fontSize: 20, fontWeight: FontWeight.bold, color: Colors.text }}>
+                    {billableSubscriptions.length}
+                  </ThemedText>
+                </View>
+                <ThemedText style={{ fontSize: 10.5, color: Colors.textSecondary, lineHeight: 14 }}>
+                  active
+                  {allTrials.length > 0 ? `\n${allTrials.length} in trial` : ''}
+                </ThemedText>
+              </View>
+              <View style={{ flex: 1, gap: 4, paddingHorizontal: 12, borderLeftWidth: 0.5, borderLeftColor: Colors.cardBorder }}>
+                <ThemedText style={{ fontSize: 20, fontWeight: FontWeight.bold, color: Colors.text }}>
+                  ${formatMoney(annualTotal, 0)}
+                </ThemedText>
+                <ThemedText style={{ fontSize: 10.5, color: Colors.textSecondary, lineHeight: 14 }}>
+                  per year{'\n'}projected
+                </ThemedText>
+              </View>
+              <View style={{ flex: 1, gap: 4, paddingLeft: 12, borderLeftWidth: 0.5, borderLeftColor: Colors.cardBorder }}>
+                <ThemedText style={{ fontSize: 20, fontWeight: FontWeight.bold, color: Colors.text }}>
                   ${formatMoney(dueThisWeekTotal)}
                 </ThemedText>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                  <Ionicons name="card-outline" size={11} color={Colors.textSecondary} />
-                  <ThemedText style={{ fontSize: 11, color: Colors.textSecondary }}>Due this week</ThemedText>
-                </View>
+                <ThemedText style={{ fontSize: 10.5, color: Colors.textSecondary, lineHeight: 14 }}>
+                  due in{'\n'}next 7 days
+                </ThemedText>
               </View>
-            )}
+            </View>
           </View>
-        </View>
+        )}
+
+        {insightOpen && trialAddOn > 0 && (
+          <View
+            style={{
+              borderRadius: Radius.hero,
+              padding: Spacing.lg,
+              backgroundColor: '#FBF3EC',
+              borderWidth: 0.5,
+              borderColor: Colors.cardBorder,
+              gap: 14,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.accent }} />
+                <Eyebrow color={Colors.accent}>Smart insight</Eyebrow>
+              </View>
+              <Pressable onPress={() => setInsightOpen(false)}>
+                <Ionicons name="close" size={16} color={Colors.textSecondary} />
+              </Pressable>
+            </View>
+            <ThemedText style={{ fontSize: 15, lineHeight: 21, color: Colors.text }}>
+              {convertingTrials.length === 1 ? convertingTrials[0].name : `${convertingTrials.length} trials`}{' '}
+              {convertingTrials.length === 1 ? 'converts' : 'convert'} to a paid plan soon, adding{' '}
+              <ThemedText style={{ fontWeight: FontWeight.bold, color: Colors.accent }}>
+                ${formatMoney(trialAddOn)}/mo
+              </ThemedText>
+              {' '}(${formatMoney(monthlyTotal)} → ${formatMoney(nextMonthTotal)}/mo).
+            </ThemedText>
+            <Pressable
+              onPress={() => router.push(`/subscription/${convertingTrials[0].id}`)}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+            >
+              <ThemedText style={{ fontSize: FontSize.small, fontWeight: FontWeight.semibold, color: Colors.accent }}>
+                Review {convertingTrials.length === 1 ? 'it' : 'them'}
+              </ThemedText>
+              <Ionicons name="chevron-forward" size={13} color={Colors.accent} />
+            </Pressable>
+          </View>
+        )}
 
         {showNextUpBanner && nextUp && (
           <Pressable
@@ -476,235 +679,119 @@ export default function DashboardScreen() {
               cycleLength={cycleDays(nextUp.frequency)}
               color={nextUp.is_trial ? Colors.warning : Colors.accent}
             />
-            <View style={{ flex: 1, gap: 2 }}>
-              <ThemedText style={{ fontWeight: FontWeight.bold, color: Colors.text }}>
-                Up next · {nextUp.name}{nextUp.is_trial ? ' (trial)' : ''}
-              </ThemedText>
-              <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-                ${withTax(toCAD(nextUp.cost, nextUp.currency), province).toFixed(2)} · {daysUntil(nextUp.next_charge_date)}
+            <View style={{ flex: 1, gap: 6 }}>
+              <Eyebrow>Up next</Eyebrow>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <SubAvatar sub={nextUp} size={28} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <ThemedText style={{ fontWeight: FontWeight.semibold, color: Colors.text }}>
+                    {nextUp.name}{nextUp.is_trial ? ' (trial)' : ''}
+                  </ThemedText>
+                  <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                    {daysUntil(nextUp.next_charge_date)}
+                  </ThemedText>
+                </View>
+              </View>
+              <ThemedText style={{ fontSize: 18, fontWeight: FontWeight.bold, color: Colors.text }}>
+                ${formatMoney(withTax(toCAD(nextUp.cost, nextUp.currency), province))}
               </ThemedText>
             </View>
           </Pressable>
         )}
 
-        {dueToday.length > 0 && (
+        {attentionItems.length > 0 && (
           <View style={{ gap: Spacing.sm }}>
-            {dueToday.map((sub) => (
+            <Eyebrow>Needs attention</Eyebrow>
+            {attentionItems.map((item) => (
               <Pressable
-                key={sub.id}
-                onPress={() => router.push(`/subscription/${sub.id}`)}
+                key={item.id}
+                onPress={() => router.push(`/subscription/${item.sub.id}`)}
                 style={{
-                  backgroundColor: '#FAECEA',
-                  borderRadius: Radius.md,
-                  borderLeftWidth: 3,
-                  borderLeftColor: Colors.alert,
-                  padding: Spacing.md,
                   flexDirection: 'row',
                   alignItems: 'center',
                   gap: Spacing.md,
+                  padding: Spacing.md,
+                  borderRadius: Radius.md,
+                  backgroundColor: Colors.cardBackground,
+                  borderWidth: 0.5,
+                  borderColor: Colors.cardBorder,
                 }}
               >
-                <SubAvatar sub={sub} size={28} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <ThemedText style={{ fontWeight: FontWeight.semibold, color: Colors.text }}>
-                    Due today · {sub.name}
-                  </ThemedText>
-                  <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-                    ${formatMoney(withTax(toCAD(sub.cost, sub.currency), province))} · {sub.category}
+                <SubAvatar sub={item.sub} size={32} />
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Eyebrow color={item.tagColor}>{item.tag}</Eyebrow>
+                  <ThemedText style={{ fontSize: FontSize.small, color: Colors.text }}>
+                    {item.sub.name} · {item.text}
                   </ThemedText>
                 </View>
-                <ThemedText style={{ color: Colors.alert, fontSize: FontSize.small, fontWeight: FontWeight.semibold }}>
-                  View ›
-                </ThemedText>
+                <Ionicons name="chevron-forward" size={15} color={Colors.textSecondary} />
               </Pressable>
             ))}
           </View>
         )}
 
-        {trialEndingSoon.length > 0 && (
-          <View style={{ gap: Spacing.sm }}>
-            {trialEndingSoon.map((sub) => {
-              const days = daysUntilCount(sub.trial_end_date ?? sub.next_charge_date);
-              return (
-                <Pressable
-                  key={sub.id}
-                  onPress={() => router.push(`/subscription/${sub.id}`)}
-                  style={{
-                    backgroundColor: '#FAF3E8',
-                    borderRadius: Radius.md,
-                    borderLeftWidth: 3,
-                    borderLeftColor: Colors.warning,
-                    padding: Spacing.md,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: Spacing.md,
-                  }}
-                >
-                  <SubAvatar sub={sub} size={28} />
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <ThemedText style={{ fontWeight: FontWeight.semibold, color: Colors.text }}>
-                      {sub.name} trial ends in {days} day{days === 1 ? '' : 's'}
-                    </ThemedText>
-                    <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-                      Becomes ${formatMoney(withTax(toCAD(sub.cost, sub.currency), province))}/mo · {sub.category}
-                    </ThemedText>
-                  </View>
-                  <ThemedText style={{ color: Colors.warning, fontSize: FontSize.small, fontWeight: FontWeight.semibold }}>
-                    View ›
-                  </ThemedText>
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
-
-        {priceChanges.length > 0 && (
-          <View style={{ gap: Spacing.sm }}>
-            {priceChanges.map((sub) => {
-              const newPrice = withTax(toCAD(sub.cost, sub.currency), province);
-              const oldPrice = withTax(toCAD(sub.previous_cost!, sub.currency), province);
-              const delta = newPrice - oldPrice;
-              const isIncrease = delta > 0;
-              const signalColor = isIncrease ? Colors.alert : Colors.success;
-              return (
-                <Pressable
-                  key={sub.id}
-                  onPress={() => router.push(`/subscription/${sub.id}`)}
-                  style={{
-                    backgroundColor: isIncrease ? '#FBF4F2' : '#F3F8F5',
-                    borderRadius: Radius.md,
-                    borderLeftWidth: 3,
-                    borderLeftColor: signalColor,
-                    padding: Spacing.md,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: Spacing.md,
-                  }}
-                >
-                  <SubAvatar sub={sub} size={28} />
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <ThemedText style={{ fontWeight: FontWeight.semibold, color: Colors.text }}>
-                      {sub.name} is ${formatMoney(Math.abs(delta))} {isIncrease ? 'higher' : 'lower'} this month
-                    </ThemedText>
-                    <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-                      ${formatMoney(oldPrice)} → ${formatMoney(newPrice)}/mo
-                    </ThemedText>
-                  </View>
-                  <ThemedText style={{ color: signalColor, fontSize: FontSize.small, fontWeight: FontWeight.semibold }}>
-                    View ›
-                  </ThemedText>
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
-
-        {recentCharges.length > 0 && (
-          <View style={{ gap: Spacing.sm }}>
-            <ThemedText style={[shared.sectionLabel, { marginBottom: 2 }]}>Recent charges</ThemedText>
-            {recentCharges.map((sub) => {
-              const chargedDate = parseDateOnly(sub.last_charged_date!);
-              const daysAgo = Math.round((new Date().setHours(0, 0, 0, 0) - chargedDate.getTime()) / 86400000);
-              return (
-                <Pressable
-                  key={sub.id}
-                  onPress={() => router.push(`/subscription/${sub.id}`)}
-                  style={{
-                    backgroundColor: '#F1F4F7',
-                    borderRadius: Radius.md,
-                    borderLeftWidth: 3,
-                    borderLeftColor: Colors.info,
-                    padding: Spacing.md,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: Spacing.md,
-                  }}
-                >
-                  <SubAvatar sub={sub} size={28} />
-                  <View style={{ gap: 2, flex: 1 }}>
-                    <ThemedText style={{ color: Colors.text, fontWeight: FontWeight.semibold }}>{sub.name}</ThemedText>
-                    <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-                      {sub.category} · {daysAgo === 0 ? 'today' : daysAgo === 1 ? 'yesterday' : `${daysAgo} days ago`}
-                    </ThemedText>
-                  </View>
-                  <ThemedText style={{ color: Colors.text, fontWeight: FontWeight.semibold }}>
-                    ${formatMoney(withTax(toCAD(sub.cost, sub.currency), province))}
-                  </ThemedText>
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
-
         {!loading && categoryBars.length > 0 && (
           <View>
-            <ThemedText style={[shared.sectionLabel, { marginBottom: Spacing.sm }]}>By category</ThemedText>
-            <View style={[shared.card, { gap: Spacing.xs + 2 }]}>
-              {categoryBars.map((item) => (
-                <View key={item.category} style={{ gap: 4 }}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                    <ThemedText style={{ fontSize: FontSize.small, color: Colors.text, fontWeight: FontWeight.semibold }}>
-                      {item.category}
+            <Eyebrow>Where it goes</Eyebrow>
+            <View
+              style={[
+                shared.card,
+                { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg, marginTop: Spacing.sm },
+              ]}
+            >
+              <CategoryDonut slices={categoryBars} selected={selectedCat} onSelect={setSelectedCat} />
+              <View style={{ flex: 1, gap: 9 }}>
+                {categoryBars.map((item, i) => (
+                  <Pressable
+                    key={item.category}
+                    onPress={() => setSelectedCat(i)}
+                    style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, minWidth: 0, flex: 1 }}>
+                      <View
+                        style={{
+                          width: 7,
+                          height: 7,
+                          borderRadius: 2,
+                          backgroundColor: item.color,
+                          opacity: i === selectedCat ? 1 : 0.5,
+                        }}
+                      />
+                      <ThemedText
+                        style={{
+                          fontSize: 12,
+                          color: Colors.text,
+                          fontWeight: i === selectedCat ? FontWeight.semibold : FontWeight.regular,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {item.category}
+                      </ThemedText>
+                    </View>
+                    <ThemedText style={{ fontSize: 11, color: Colors.textSecondary }}>
+                      {item.pct.toFixed(0)}%
                     </ThemedText>
-                    <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-                      ${formatMoney(item.value, 0)} · {item.pct.toFixed(0)}%
-                    </ThemedText>
-                  </View>
-                  <View style={{ height: 10, borderRadius: 5, backgroundColor: Colors.cardBorder }}>
-                    <View
-                      style={{
-                        height: 10,
-                        borderRadius: 5,
-                        width: `${Math.max(item.pct, 2)}%`,
-                        backgroundColor: item.color,
-                      }}
-                    />
-                  </View>
-                </View>
-              ))}
+                  </Pressable>
+                ))}
+              </View>
             </View>
           </View>
         )}
 
-        {trialAddOn > 0 && (
+        {recentCharges.length > 0 && (
           <View>
-            <ThemedText style={[shared.sectionLabel, { marginBottom: Spacing.sm }]}>
-              Trial impact
-            </ThemedText>
-            <Pressable
-              onPress={() => router.push(`/subscription/${convertingTrials[0].id}`)}
-              style={[shared.card, { gap: 4 }]}
-            >
-              <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-                {convertingTrials.length === 1 ? convertingTrials[0].name : `${convertingTrials.length} trials`} trial
-              </ThemedText>
-              <ThemedText style={{ fontSize: 26, fontWeight: FontWeight.bold, lineHeight: 32, color: Colors.accent, marginTop: 2 }}>
-                +${formatMoney(trialAddOn)}/mo
-              </ThemedText>
-              <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-                when {convertingTrials.length === 1 ? 'it converts' : 'they convert'}
-              </ThemedText>
-              <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, marginTop: 4 }}>
-                Total: ${formatMoney(monthlyTotal)}/mo → ${formatMoney(nextMonthTotal)}/mo
-                {convertingTrials.length === 1
-                  ? ` · Ends ${parseDateOnly(convertingTrials[0].trial_end_date ?? convertingTrials[0].next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}`
-                  : ''}
-              </ThemedText>
-            </Pressable>
-          </View>
-        )}
-
-        {comingUp.length > 0 && (
-          <View>
-            <ThemedText style={[shared.sectionLabel, { marginBottom: Spacing.sm }]}>Coming up</ThemedText>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: Spacing.sm }}>
+              <Eyebrow>Recent charges</Eyebrow>
+            </View>
             <View style={{ backgroundColor: Colors.cardBackground, borderRadius: Radius.md }}>
-              {comingUp.map((item, i) => {
-                const isLast = i === comingUp.length - 1;
-                const daysAway = daysUntilCount(item.next_charge_date);
-                const isSoon = daysAway <= 3;
+              {recentCharges.map((sub, i) => {
+                const chargedDate = parseDateOnly(sub.last_charged_date!);
+                const daysAgo = Math.round((new Date().setHours(0, 0, 0, 0) - chargedDate.getTime()) / 86400000);
+                const isLast = i === recentCharges.length - 1;
                 return (
                   <Pressable
-                    key={item.id}
+                    key={sub.id}
+                    onPress={() => router.push(`/subscription/${sub.id}`)}
                     style={{
                       flexDirection: 'row',
                       alignItems: 'center',
@@ -713,31 +800,60 @@ export default function DashboardScreen() {
                       borderBottomWidth: isLast ? 0 : 0.5,
                       borderBottomColor: Colors.cardBorder,
                     }}
-                    onPress={() => router.push(`/subscription/${item.id}`)}
                   >
-                    <View>
-                      <SubAvatar sub={item} size={28} />
-                      <View
-                        style={{
-                          position: 'absolute',
-                          bottom: -2,
-                          right: -2,
-                          width: 14,
-                          height: 14,
-                          borderRadius: 7,
-                          backgroundColor: Colors.cardBackground,
-                          borderWidth: 1,
-                          borderColor: Colors.background,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <Ionicons name={categoryIcon(item.category)} size={8} color={Colors.textSecondary} />
-                      </View>
-                    </View>
+                    <SubAvatar sub={sub} size={32} />
                     <View style={{ gap: 2, flex: 1 }}>
+                      <ThemedText style={{ color: Colors.text, fontWeight: FontWeight.semibold }}>{sub.name}</ThemedText>
+                      <ThemedText style={{ fontSize: 10.5, color: Colors.textSecondary }}>
+                        {daysAgo === 0 ? 'today' : daysAgo === 1 ? 'yesterday' : `${daysAgo} days ago`}
+                      </ThemedText>
+                    </View>
+                    <ThemedText style={{ color: Colors.text, fontWeight: FontWeight.semibold }}>
+                      ${formatMoney(withTax(toCAD(sub.cost, sub.currency), province))}
+                    </ThemedText>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
+        {comingUp.length > 0 && (
+          <View>
+            <Eyebrow>Coming up</Eyebrow>
+            <View style={{ gap: Spacing.sm, marginTop: Spacing.sm }}>
+              {comingUp.map((item) => {
+                const chargeDate = parseDateOnly(item.next_charge_date);
+                const dayNum = chargeDate.getDate();
+                const monLabel = chargeDate.toLocaleDateString('en-CA', { month: 'short' }).toUpperCase();
+                return (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => router.push(`/subscription/${item.id}`)}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: Spacing.md,
+                      padding: Spacing.md,
+                      borderRadius: Radius.md,
+                      backgroundColor: Colors.cardBackground,
+                      borderWidth: 0.5,
+                      borderColor: Colors.cardBorder,
+                    }}
+                  >
+                    <View style={{ width: 34, alignItems: 'center' }}>
+                      <ThemedText style={{ fontSize: 16, fontWeight: FontWeight.bold, color: Colors.text }}>
+                        {dayNum}
+                      </ThemedText>
+                      <ThemedText style={{ fontSize: 9, letterSpacing: 0.8, color: Colors.textSecondary, marginTop: 2 }}>
+                        {monLabel}
+                      </ThemedText>
+                    </View>
+                    <View style={{ width: 1, height: 26, backgroundColor: Colors.cardBorder }} />
+                    <SubAvatar sub={item} size={28} />
+                    <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <ThemedText style={{ color: Colors.text, fontWeight: FontWeight.semibold }}>
+                        <ThemedText style={{ color: Colors.text, fontWeight: FontWeight.semibold }} numberOfLines={1}>
                           {item.name}
                         </ThemedText>
                         {item.is_trial && (
@@ -748,11 +864,11 @@ export default function DashboardScreen() {
                           </View>
                         )}
                       </View>
-                      <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-                        {parseDateOnly(item.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })} · {daysUntil(item.next_charge_date)}
+                      <ThemedText style={{ fontSize: 10.5, color: Colors.textSecondary }}>
+                        {item.frequency === 'yearly' ? 'Annual' : item.frequency === 'monthly' ? 'Monthly' : item.frequency}
                       </ThemedText>
                     </View>
-                    <ThemedText style={{ color: isSoon ? Colors.accent : Colors.text, fontWeight: FontWeight.semibold }}>
+                    <ThemedText style={{ color: Colors.text, fontWeight: FontWeight.semibold }}>
                       ${formatMoney(withTax(toCAD(item.cost, item.currency), province))}
                     </ThemedText>
                   </Pressable>
@@ -769,27 +885,7 @@ export default function DashboardScreen() {
         )}
       </ScrollView>
 
-      <Pressable
-        onPress={() => router.push('/subscription/add')}
-        style={{
-          position: 'absolute',
-          bottom: Spacing.xl,
-          right: Spacing.xl,
-          width: 56,
-          height: 56,
-          borderRadius: 28,
-          backgroundColor: Colors.accent,
-          alignItems: 'center',
-          justifyContent: 'center',
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: 3 },
-          shadowOpacity: 0.2,
-          shadowRadius: 6,
-          elevation: 5,
-        }}
-      >
-        <Ionicons name="add" size={28} color={Colors.white} />
-      </Pressable>
+      <AddButton />
     </ThemedView>
   );
 }
