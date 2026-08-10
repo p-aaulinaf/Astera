@@ -2,12 +2,11 @@ import { AppHeader } from '@/components/app-header';
 import { Skeleton } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Colors } from '@/constants/colors';
-import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
+import { FontSize, Radius, Spacing } from '@/constants/theme';
 import { getBillableSubscriptions, getMonthlyTotal } from '@/lib/subscriptionTotals';
 import { supabase } from '@/lib/supabase';
-import { PROVINCES, ProvinceCode } from '@/lib/taxRates';
-import { shared } from '@/styles/shared';
+import { ProvinceCode, PROVINCES } from '@/lib/taxRates';
+import { editorialGradient, Font, LP, editorialShared as shared } from '@/styles/editorial-theme';
 import { Picker } from '@react-native-picker/picker';
 import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -30,10 +29,10 @@ function InfoRow({ label, value, onPress, chevron = false }: { label: string; va
       onPress={onPress}
       style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12 }}
     >
-      <ThemedText style={{ color: Colors.textSecondary, fontSize: FontSize.small }}>{label}</ThemedText>
+      <ThemedText style={{ color: LP.textSecondary, fontFamily: Font.sans, fontSize: FontSize.small }}>{label}</ThemedText>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-        <ThemedText style={{ color: Colors.text, fontSize: FontSize.input }}>{value}</ThemedText>
-        {chevron && <ThemedText style={{ color: Colors.textSecondary, fontSize: 16 }}>›</ThemedText>}
+        <ThemedText style={{ color: LP.text, fontFamily: Font.sansMedium, fontSize: FontSize.input }}>{value}</ThemedText>
+        {chevron && <ThemedText style={{ color: LP.textSecondary, fontSize: 16 }}>›</ThemedText>}
       </View>
     </Pressable>
   );
@@ -43,7 +42,7 @@ function SectionGroup({ title, children }: { title: string; children: ReactNode 
   return (
     <View>
       <ThemedText style={[shared.sectionLabel, { marginBottom: 4 }]}>{title}</ThemedText>
-      <View style={{ backgroundColor: Colors.cardBackground, borderRadius: Radius.md, paddingHorizontal: Spacing.md }}>
+      <View style={{ backgroundColor: LP.cardBackground, borderRadius: Radius.md, paddingHorizontal: Spacing.md }}>
         {children}
       </View>
     </View>
@@ -51,7 +50,7 @@ function SectionGroup({ title, children }: { title: string; children: ReactNode 
 }
 
 function Divider() {
-  return <View style={{ height: 0.5, backgroundColor: Colors.cardBorder }} />;
+  return <View style={{ height: 0.5, backgroundColor: LP.cardBorder }} />;
 }
 
 export default function SettingsScreen() {
@@ -135,9 +134,9 @@ export default function SettingsScreen() {
   const appVersion = Constants.expoConfig?.version ?? '1.0.0';
 
   return (
-    <ThemedView style={{ flex: 1, backgroundColor: Colors.background }}>
+    <ThemedView style={{ flex: 1, backgroundColor: LP.background }}>
       <LinearGradient
-        colors={['#F2DDC4', '#F7E7D8', '#FBF3EC', 'rgba(251, 243, 236, 0)']}
+        colors={editorialGradient}
         locations={[0, 0.3, 0.65, 1]}
         start={{ x: 0, y: 0 }}
         end={{ x: 0, y: 1 }}
@@ -145,7 +144,7 @@ export default function SettingsScreen() {
         pointerEvents="none"
       />
       <ScrollView contentContainerStyle={{ padding: Spacing.xl, paddingTop: insets.top + Spacing.xl, gap: Spacing.xxl, paddingBottom: 60 }}>
-        <AppHeader showSettingsIcon={false} />
+        <AppHeader showAvatar={false} />
         {/* Profile header -- the missing anchor every other screen had and this one didn't */}
         {loading ? (
           <View style={{ alignItems: 'center', gap: 8 }}>
@@ -157,7 +156,7 @@ export default function SettingsScreen() {
           </View>
         ) : (
         <View style={{ alignItems: 'center' }}>
-          <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, marginBottom: Spacing.sm }}>
+          <ThemedText style={{ fontFamily: Font.monoMedium, fontSize: 10, letterSpacing: 1.4, textTransform: 'uppercase', color: LP.textSecondary, marginBottom: Spacing.sm }}>
             Account
           </ThemedText>
           <View
@@ -165,25 +164,25 @@ export default function SettingsScreen() {
               width: 56,
               height: 56,
               borderRadius: 28,
-              backgroundColor: Colors.accent,
+              backgroundColor: LP.accent,
               alignItems: 'center',
               justifyContent: 'center',
               marginBottom: Spacing.sm,
             }}
           >
-            <ThemedText style={{ color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold }}>
+            <ThemedText style={{ color: LP.white, fontSize: 22, fontFamily: Font.sansSemibold }}>
               {initials(name || email)}
             </ThemedText>
           </View>
-          <ThemedText style={{ fontSize: 22, fontWeight: FontWeight.bold, color: Colors.text, textAlign: 'center' }}>
+          <ThemedText style={{ fontSize: 26, lineHeight: 34, fontFamily: Font.serif, color: LP.text, textAlign: 'center' }}>
             {name || 'Add your name'}
           </ThemedText>
-          <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, textAlign: 'center' }}>{email}</ThemedText>
-          <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, marginTop: 2, textAlign: 'center' }}>
+          <ThemedText style={{ fontSize: FontSize.small, fontFamily: Font.sans, color: LP.textSecondary, textAlign: 'center', marginTop: 2 }}>{email}</ThemedText>
+          <ThemedText style={{ fontSize: FontSize.small, fontFamily: Font.mono, color: LP.textSecondary, marginTop: 4, textAlign: 'center' }}>
             {subscriptionCount} active · ${monthlyTotal.toFixed(2)}/mo · ${(monthlyTotal * 12).toFixed(0)}/yr
           </ThemedText>
           {memberSince && (
-            <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, textAlign: 'center' }}>
+            <ThemedText style={{ fontSize: FontSize.small, fontFamily: Font.sans, color: LP.textSecondary, textAlign: 'center' }}>
               Member since {memberSince.toLocaleDateString('en-CA', { month: 'short', year: 'numeric' })}
             </ThemedText>
           )}
@@ -193,7 +192,7 @@ export default function SettingsScreen() {
         <SectionGroup title="Profile">
           {editingName ? (
             <View style={{ paddingVertical: 12, gap: Spacing.sm }}>
-              <ThemedText style={{ color: Colors.textSecondary, fontSize: FontSize.small }}>Display name</ThemedText>
+              <ThemedText style={{ color: LP.textSecondary, fontFamily: Font.sans, fontSize: FontSize.small }}>Display name</ThemedText>
               <TextInput
                 autoFocus
                 value={draftName}
@@ -201,8 +200,8 @@ export default function SettingsScreen() {
                 onSubmitEditing={saveName}
                 onBlur={saveName}
                 placeholder="Your name"
-                placeholderTextColor={Colors.textSecondary}
-                style={{ fontSize: FontSize.input, color: Colors.text, paddingVertical: 4 }}
+                placeholderTextColor={LP.textSecondary}
+                style={{ fontSize: FontSize.input, fontFamily: Font.sans, color: LP.text, paddingVertical: 4 }}
               />
             </View>
           ) : (
@@ -232,8 +231,8 @@ export default function SettingsScreen() {
               <Picker
                 selectedValue={province}
                 onValueChange={(value) => saveProvince(value as ProvinceCode)}
-                style={{ color: Colors.text }}
-                itemStyle={{ color: Colors.text }}
+                style={{ color: LP.text }}
+                itemStyle={{ color: LP.text }}
               >
                 {PROVINCES.map((p) => (
                   <Picker.Item key={p.code} label={p.name} value={p.code} />
@@ -254,7 +253,7 @@ export default function SettingsScreen() {
         <View style={{ gap: Spacing.xs }}>
           <ThemedText style={[shared.sectionLabel, { marginBottom: 4 }]}>Account</ThemedText>
           <Pressable onPress={handleSignOut} style={{ paddingVertical: 10, alignItems: 'center' }}>
-            <ThemedText style={{ color: Colors.textSecondary, fontSize: FontSize.input, fontWeight: FontWeight.semibold }}>
+            <ThemedText style={{ color: LP.textSecondary, fontSize: FontSize.input, fontFamily: Font.sansSemibold }}>
               Sign out
             </ThemedText>
           </Pressable>

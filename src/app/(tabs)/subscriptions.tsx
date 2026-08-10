@@ -4,8 +4,7 @@ import { Skeleton } from '@/components/skeleton';
 import { SwipeableSubscriptionRow } from '@/components/swipeable-row';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Colors } from '@/constants/colors';
-import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
+import { FontSize, Radius, Spacing } from '@/constants/theme';
 import { daysUntil, formatDateOnly, parseDateOnly, rollForwardIfPast, toCAD, toMonthlyCAD } from '@/lib/dates';
 import { cancelReminder } from '@/lib/notifications';
 import { getPriceTiers } from '@/lib/pricingTiers';
@@ -14,7 +13,7 @@ import { convertExpiredTrials } from '@/lib/subscriptionMaintenance';
 import { getMonthlyTotal } from '@/lib/subscriptionTotals';
 import { supabase } from '@/lib/supabase';
 import { ProvinceCode, withTax } from '@/lib/taxRates';
-import { shared } from '@/styles/shared';
+import { editorialGradient, Font, LP, editorialShared as shared } from '@/styles/editorial-theme';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -37,11 +36,11 @@ type Subscription = {
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
-  Streaming: Colors.chartGreen,
+  Streaming: LP.chartGreen,
   Sports: '#8E2A3B',
-  Music: Colors.chartTeal,
+  Music: LP.chartTeal,
   'Cloud Storage': '#5C7AA0',
-  'AI Tools': Colors.accent,
+  'AI Tools': LP.accent,
   Productivity: '#4A7D63',
   'Creative Software': '#B25A3E',
   Gaming: '#3D5A80',
@@ -60,7 +59,7 @@ const CATEGORY_COLORS: Record<string, string> = {
   Membership: '#4a7d63',
   Software: '#3d8a95',
   Shopping: '#8A7355',
-  Other: Colors.textSecondary,
+  Other: LP.textSecondary,
 };
 
 function daysUntilCount(dateString: string): number {
@@ -112,6 +111,7 @@ export default function SubscriptionsScreen() {
       .from('subscriptions')
       .select('*')
       .eq('is_active', false)
+      .is('cancelled_at', null)
       .order('name', { ascending: true });
     setPausedSubscriptions(pausedData ?? []);
 
@@ -140,7 +140,14 @@ export default function SubscriptionsScreen() {
     if (sub.notification_id) {
       await cancelReminder(sub.notification_id);
     }
-    await supabase.from('subscriptions').delete().eq('id', sub.id);
+    // Soft-delete: keep the row (cost/category/frequency intact) and stamp
+    // cancelled_at, instead of an actual DELETE. This is what lets Insights
+    // compute "you've saved $X by cancelling" -- a hard delete would destroy
+    // the exact history needed for that math.
+    await supabase
+      .from('subscriptions')
+      .update({ is_active: false, notification_id: null, cancelled_at: new Date().toISOString() })
+      .eq('id', sub.id);
     loadSubscriptions();
   }
 
@@ -221,7 +228,7 @@ export default function SubscriptionsScreen() {
     if (savingsOpportunity.count > 0) {
       candidates.push({
         text: `You could save $${savingsOpportunity.monthlyTotal.toFixed(2)}/mo switching to annual`,
-        color: Colors.success,
+        color: LP.success,
       });
     }
 
@@ -229,7 +236,7 @@ export default function SubscriptionsScreen() {
     if (trialEndingSoon.length > 0) {
       candidates.push({
         text: `${trialEndingSoon.length} trial${trialEndingSoon.length === 1 ? '' : 's'} ending soon`,
-        color: Colors.warning,
+        color: LP.warning,
       });
     }
 
@@ -250,14 +257,14 @@ export default function SubscriptionsScreen() {
       const pct = Math.round((largestCategory.total / billableMonthlyPreTax) * 100);
       candidates.push({
         text: `${largestCategory.category} is your largest category (${pct}%)`,
-        color: Colors.textSecondary,
+        color: LP.textSecondary,
       });
     }
 
     if (monthlyTotal > 0) {
       candidates.push({
         text: `That's $${(monthlyTotal * 12).toFixed(0)}/year across ${subscriptions.length} subscriptions`,
-        color: Colors.textSecondary,
+        color: LP.textSecondary,
       });
     }
 
@@ -281,18 +288,18 @@ export default function SubscriptionsScreen() {
           {pausedSubscriptions.map((sub) => (
             <View key={sub.id} style={[shared.row, { opacity: 0.6 }]}>
               <View style={{ flex: 1 }}>
-                <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
+                <ThemedText style={{ fontSize: FontSize.input, fontFamily: Font.sansSemibold, color: LP.text }}>
                   {sub.name}
                 </ThemedText>
-                <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                <ThemedText style={{ fontFamily: Font.mono, fontSize: FontSize.small, color: LP.textSecondary }}>
                   ${sub.cost.toFixed(2)} / {sub.frequency}
                 </ThemedText>
               </View>
               <Pressable
                 onPress={() => resumeSubscription(sub)}
-                style={{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: Radius.pill, backgroundColor: Colors.accent }}
+                style={{ paddingVertical: 6, paddingHorizontal: 12, borderRadius: Radius.pill, backgroundColor: LP.accent }}
               >
-                <ThemedText style={{ color: Colors.white, fontSize: FontSize.small, fontWeight: FontWeight.semibold }}>
+                <ThemedText style={{ color: LP.white, fontSize: FontSize.small, fontFamily: Font.sansMedium }}>
                   Resume
                 </ThemedText>
               </Pressable>
@@ -304,9 +311,9 @@ export default function SubscriptionsScreen() {
   }
 
   return (
-    <ThemedView style={{ flex: 1, backgroundColor: Colors.background }}>
+    <ThemedView style={{ flex: 1, backgroundColor: LP.background }}>
       <LinearGradient
-        colors={['#F2DDC4', '#F7E7D8', '#FBF3EC', 'rgba(251, 243, 236, 0)']}
+        colors={editorialGradient}
         locations={[0, 0.3, 0.65, 1]}
         start={{ x: 0, y: 0 }}
         end={{ x: 0, y: 1 }}
@@ -325,27 +332,27 @@ export default function SubscriptionsScreen() {
         </View>
       ) : (
       <View style={{ alignItems: 'center' }}>
-        <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+        <ThemedText style={{ fontFamily: Font.monoMedium, fontSize: 10, letterSpacing: 1.4, textTransform: 'uppercase', color: LP.textSecondary }}>
           Subscriptions
         </ThemedText>
-        <ThemedText style={{ fontSize: 32, fontWeight: FontWeight.bold, lineHeight: 38, color: Colors.accent }}>
+        <ThemedText style={{ fontFamily: Font.serif, fontSize: 46, lineHeight: 50, letterSpacing: -0.4, color: LP.text, marginTop: 4 }}>
           ${monthlyTotal.toFixed(2)}
-          <ThemedText style={{ fontSize: 15, fontWeight: FontWeight.regular, color: Colors.text }}> /mo</ThemedText>
+          <ThemedText style={{ fontFamily: Font.sans, fontSize: 14, color: LP.textSecondary }}> /mo</ThemedText>
         </ThemedText>
-        <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, marginTop: 2 }}>
+        <ThemedText style={{ fontFamily: Font.sans, fontSize: FontSize.small, color: LP.textSecondary, marginTop: 2 }}>
           {subscriptions.length} active{trialSubscriptions.length ? ` · ${trialSubscriptions.length} trial${trialSubscriptions.length === 1 ? '' : 's'}` : ''}
         </ThemedText>
         {heroInsight && (
           <View
             style={{
               marginTop: Spacing.sm,
-              backgroundColor: '#F3F4F6',
+              backgroundColor: LP.accentSoft,
               paddingVertical: 6,
               paddingHorizontal: Spacing.md,
               borderRadius: Radius.pill,
             }}
           >
-            <ThemedText style={{ fontSize: FontSize.small, color: heroInsight.color, fontWeight: FontWeight.semibold }}>
+            <ThemedText style={{ fontFamily: Font.sansMedium, fontSize: FontSize.small, color: heroInsight.color }}>
               {heroInsight.text}
             </ThemedText>
           </View>
@@ -359,29 +366,29 @@ export default function SubscriptionsScreen() {
           onPress={() => router.push(`/subscription/${nextPayment.id}`)}
         >
           <View style={{ flex: 1 }}>
-            <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+            <ThemedText style={{ fontFamily: Font.monoMedium, fontSize: 10, letterSpacing: 1.2, textTransform: 'uppercase', color: LP.textSecondary }}>
               Next payment
             </ThemedText>
-            <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
+            <ThemedText style={{ fontFamily: Font.sansMedium, fontSize: FontSize.input, color: LP.text, marginTop: 3 }}>
               {nextPayment.name} · ${withTax(toCAD(nextPayment.cost, nextPayment.currency), province).toFixed(2)}
             </ThemedText>
           </View>
           <View style={{ alignItems: 'flex-end', flexDirection: 'row', gap: 4 }}>
             <View style={{ alignItems: 'flex-end', minWidth: 78 }}>
-              <ThemedText style={{ fontSize: FontSize.small, fontWeight: FontWeight.semibold, color: Colors.accent }}>
+              <ThemedText style={{ fontFamily: Font.sansMedium, fontSize: FontSize.small, color: LP.accent }}>
                 {daysUntil(nextPayment.next_charge_date)}
               </ThemedText>
-              <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+              <ThemedText style={{ fontFamily: Font.mono, fontSize: FontSize.small, color: LP.textSecondary }}>
                 {parseDateOnly(nextPayment.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
               </ThemedText>
             </View>
-            <ThemedText style={{ fontSize: 18, color: Colors.textSecondary, marginLeft: 2 }}>›</ThemedText>
+            <ThemedText style={{ fontSize: 18, color: LP.textSecondary, marginLeft: 2 }}>›</ThemedText>
           </View>
         </Pressable>
       )}
 
       {!loading && subscriptions.length === 0 && (
-        <ThemedText style={{ color: Colors.textSecondary, textAlign: 'center', marginTop: 40 }}>
+        <ThemedText style={{ fontFamily: Font.sans, color: LP.textSecondary, textAlign: 'center', marginTop: 40 }}>
           No subscriptions yet. Tap + Add to get started.
         </ThemedText>
       )}
@@ -391,7 +398,7 @@ export default function SubscriptionsScreen() {
           style={{
             flexDirection: 'row',
             borderBottomWidth: 1,
-            borderBottomColor: Colors.cardBorder,
+            borderBottomColor: LP.cardBorder,
             marginTop: Spacing.md,
           }}
         >
@@ -407,14 +414,14 @@ export default function SubscriptionsScreen() {
                   paddingHorizontal: Spacing.sm,
                   alignItems: 'center',
                   borderBottomWidth: 2,
-                  borderBottomColor: isActive ? Colors.accent : 'transparent',
+                  borderBottomColor: isActive ? LP.accent : 'transparent',
                   marginBottom: -1,
                 }}
               >
                 <ThemedText
                   style={{
-                    color: isActive ? Colors.text : Colors.textSecondary,
-                    fontWeight: isActive ? FontWeight.semibold : FontWeight.regular,
+                    fontFamily: isActive ? Font.sansSemibold : Font.sans,
+                    color: isActive ? LP.text : LP.textSecondary,
                     fontSize: FontSize.small,
                   }}
                 >
@@ -427,13 +434,13 @@ export default function SubscriptionsScreen() {
       )}
 
       {viewMode === 'upcoming' && subscriptions.length > 0 && upcomingSubscriptions.length === 0 && (
-        <ThemedText style={{ color: Colors.textSecondary, textAlign: 'center', marginTop: 40 }}>
+        <ThemedText style={{ fontFamily: Font.sans, color: LP.textSecondary, textAlign: 'center', marginTop: 40 }}>
           Nothing due in the next 7 days.
         </ThemedText>
       )}
 
       {viewMode === 'trials' && trialSubscriptions.length === 0 && (
-        <ThemedText style={{ color: Colors.textSecondary, textAlign: 'center', marginTop: 40 }}>
+        <ThemedText style={{ fontFamily: Font.sans, color: LP.textSecondary, textAlign: 'center', marginTop: 40 }}>
           No active free trials right now.
         </ThemedText>
       )}
@@ -443,20 +450,20 @@ export default function SubscriptionsScreen() {
           data={trialSubscriptions}
           keyExtractor={(item) => item.id}
           contentContainerStyle={{ paddingTop: Spacing.lg, paddingBottom: Spacing.xl, gap: Spacing.sm }}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={LP.accent} />}
           renderItem={({ item }) => (
             <SwipeableSubscriptionRow onDelete={() => confirmQuickDelete(item)}>
               <Pressable onPress={() => router.push(`/subscription/${item.id}`)}>
-                <View style={[shared.row, { borderWidth: 1, borderColor: Colors.accent }]}>
+                <View style={[shared.row, { borderWidth: 1, borderColor: LP.accent }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, flex: 1 }}>
                     <View
                       style={{
                         width: 40,
                         height: 40,
                         borderRadius: 20,
-                        backgroundColor: getLocalLogoAsset(item.name) ? Colors.cardBackground : (item.domain && !getLogoOverrideColor(item.name)) ? Colors.cardBackground : (getLogoOverrideColor(item.name) ?? CATEGORY_COLORS[item.category] ?? Colors.textSecondary),
+                        backgroundColor: getLocalLogoAsset(item.name) ? LP.cardBackground : (item.domain && !getLogoOverrideColor(item.name)) ? LP.cardBackground : (getLogoOverrideColor(item.name) ?? CATEGORY_COLORS[item.category] ?? LP.textSecondary),
                         borderWidth: (getLocalLogoAsset(item.name) || (item.domain && !getLogoOverrideColor(item.name))) ? 0.5 : 0,
-                        borderColor: Colors.cardBorder,
+                        borderColor: LP.cardBorder,
                         alignItems: 'center',
                         justifyContent: 'center',
                         overflow: 'hidden',
@@ -471,25 +478,25 @@ export default function SubscriptionsScreen() {
                           resizeMode="cover"
                         />
                       ) : (
-                        <ThemedText style={{ color: Colors.white, fontWeight: FontWeight.semibold, fontSize: FontSize.body }}>
+                        <ThemedText style={{ color: LP.white, fontFamily: Font.sansSemibold, fontSize: FontSize.body }}>
                           {initials(item.name)}
                         </ThemedText>
                       )}
                     </View>
                     <View style={{ gap: 2, flex: 1 }}>
-                      <ThemedText numberOfLines={1} style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
+                      <ThemedText numberOfLines={1} style={{ fontSize: FontSize.input, fontFamily: Font.sansSemibold, color: LP.text }}>
                         {item.name}
                       </ThemedText>
-                      <ThemedText style={{ fontSize: FontSize.small, color: Colors.accent, fontWeight: FontWeight.semibold }}>
+                      <ThemedText style={{ fontSize: FontSize.small, color: LP.accent, fontFamily: Font.sansMedium }}>
                         Trial ends {daysUntil(item.next_charge_date)}
                       </ThemedText>
                     </View>
                   </View>
                   <View style={{ alignItems: 'flex-end', minWidth: 78 }}>
-                    <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.regular, color: Colors.text }}>
+                    <ThemedText style={{ fontSize: FontSize.input, fontFamily: Font.mono, color: LP.text }}>
                       ${withTax(toCAD(item.cost, item.currency), province).toFixed(2)}
                     </ThemedText>
-                    <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                    <ThemedText style={{ fontSize: FontSize.small, fontFamily: Font.sans, color: LP.textSecondary }}>
                       Converts {parseDateOnly(item.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
                     </ThemedText>
                   </View>
@@ -503,7 +510,7 @@ export default function SubscriptionsScreen() {
           data={upcomingSubscriptions}
           keyExtractor={(item) => item.id}
           contentContainerStyle={{ paddingTop: Spacing.lg, paddingBottom: Spacing.xl, gap: Spacing.sm }}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={LP.accent} />}
           ListFooterComponent={renderPausedSection}
           renderItem={({ item }) => (
             <SwipeableSubscriptionRow onPause={() => quickPause(item)} onDelete={() => confirmQuickDelete(item)}>
@@ -515,9 +522,9 @@ export default function SubscriptionsScreen() {
                         width: 40,
                         height: 40,
                         borderRadius: 20,
-                        backgroundColor: getLocalLogoAsset(item.name) ? Colors.cardBackground : (item.domain && !getLogoOverrideColor(item.name)) ? Colors.cardBackground : (getLogoOverrideColor(item.name) ?? CATEGORY_COLORS[item.category] ?? Colors.textSecondary),
+                        backgroundColor: getLocalLogoAsset(item.name) ? LP.cardBackground : (item.domain && !getLogoOverrideColor(item.name)) ? LP.cardBackground : (getLogoOverrideColor(item.name) ?? CATEGORY_COLORS[item.category] ?? LP.textSecondary),
                         borderWidth: (getLocalLogoAsset(item.name) || (item.domain && !getLogoOverrideColor(item.name))) ? 0.5 : 0,
-                        borderColor: Colors.cardBorder,
+                        borderColor: LP.cardBorder,
                         alignItems: 'center',
                         justifyContent: 'center',
                         overflow: 'hidden',
@@ -532,25 +539,25 @@ export default function SubscriptionsScreen() {
                           resizeMode="cover"
                         />
                       ) : (
-                        <ThemedText style={{ color: Colors.white, fontWeight: FontWeight.semibold, fontSize: FontSize.body }}>
+                        <ThemedText style={{ color: LP.white, fontFamily: Font.sansSemibold, fontSize: FontSize.body }}>
                           {initials(item.name)}
                         </ThemedText>
                       )}
                     </View>
                     <View style={{ gap: 2, flex: 1 }}>
-                      <ThemedText numberOfLines={1} style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
+                      <ThemedText numberOfLines={1} style={{ fontSize: FontSize.input, fontFamily: Font.sansSemibold, color: LP.text }}>
                         {item.name}
                       </ThemedText>
-                      <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                      <ThemedText style={{ fontFamily: Font.sans, fontSize: FontSize.small, color: LP.textSecondary }}>
                         {daysUntil(item.next_charge_date)}
                       </ThemedText>
                     </View>
                   </View>
                   <View style={{ alignItems: 'flex-end', minWidth: 78 }}>
-                    <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.regular, color: Colors.text }}>
+                    <ThemedText style={{ fontSize: FontSize.input, fontFamily: Font.mono, color: LP.text }}>
                       ${withTax(toCAD(item.cost, item.currency), province).toFixed(2)}
                     </ThemedText>
-                    <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                    <ThemedText style={{ fontFamily: Font.mono, fontSize: FontSize.small, color: LP.textSecondary }}>
                       {parseDateOnly(item.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
                     </ThemedText>
                   </View>
@@ -565,14 +572,16 @@ export default function SubscriptionsScreen() {
         keyExtractor={(item) => item.id}
         stickySectionHeadersEnabled={false}
         contentContainerStyle={{ paddingTop: Spacing.lg, paddingBottom: Spacing.xl, gap: Spacing.xs }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={LP.accent} />}
         ListFooterComponent={renderPausedSection}
         renderSectionHeader={({ section }) => (
           <ThemedText
             style={{
-              fontSize: FontSize.small,
-              fontWeight: FontWeight.semibold,
-              color: Colors.textSecondary,
+              fontFamily: Font.monoMedium,
+              fontSize: 10,
+              letterSpacing: 1.2,
+              textTransform: 'uppercase',
+              color: LP.textSecondary,
               marginBottom: Spacing.sm,
               marginTop: Spacing.md,
             }}
@@ -590,9 +599,9 @@ export default function SubscriptionsScreen() {
                       width: 40,
                       height: 40,
                       borderRadius: 20,
-                      backgroundColor: getLocalLogoAsset(item.name) ? Colors.cardBackground : (item.domain && !getLogoOverrideColor(item.name)) ? Colors.cardBackground : (getLogoOverrideColor(item.name) ?? CATEGORY_COLORS[item.category] ?? Colors.textSecondary),
+                      backgroundColor: getLocalLogoAsset(item.name) ? LP.cardBackground : (item.domain && !getLogoOverrideColor(item.name)) ? LP.cardBackground : (getLogoOverrideColor(item.name) ?? CATEGORY_COLORS[item.category] ?? LP.textSecondary),
                       borderWidth: (getLocalLogoAsset(item.name) || (item.domain && !getLogoOverrideColor(item.name))) ? 0.5 : 0,
-                      borderColor: Colors.cardBorder,
+                      borderColor: LP.cardBorder,
                       alignItems: 'center',
                       justifyContent: 'center',
                       overflow: 'hidden',
@@ -607,16 +616,16 @@ export default function SubscriptionsScreen() {
                         resizeMode="cover"
                       />
                     ) : (
-                      <ThemedText style={{ color: Colors.white, fontWeight: FontWeight.semibold, fontSize: FontSize.body }}>
+                      <ThemedText style={{ color: LP.white, fontFamily: Font.sansSemibold, fontSize: FontSize.body }}>
                         {initials(item.name)}
                       </ThemedText>
                     )}
                   </View>
                   <View style={{ gap: 2, flex: 1 }}>
-                    <ThemedText numberOfLines={1} style={{ fontSize: FontSize.input, fontWeight: FontWeight.semibold, color: Colors.text }}>
+                    <ThemedText numberOfLines={1} style={{ fontSize: FontSize.input, fontFamily: Font.sansSemibold, color: LP.text }}>
                       {item.name}
                     </ThemedText>
-                    <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                    <ThemedText style={{ fontFamily: Font.sans, fontSize: FontSize.small, color: LP.textSecondary }}>
                       {daysUntil(item.next_charge_date)}
                     </ThemedText>
                     {item.last_charged_date && (() => {
@@ -624,7 +633,7 @@ export default function SubscriptionsScreen() {
                       const daysAgo = Math.round((new Date().setHours(0, 0, 0, 0) - chargedDate.getTime()) / 86400000);
                       if (daysAgo < 0 || daysAgo > 7) return null;
                       return (
-                        <ThemedText style={{ fontSize: 11, color: Colors.success, fontWeight: FontWeight.semibold }}>
+                        <ThemedText style={{ fontSize: 11, fontFamily: Font.sansMedium, color: LP.success }}>
                           Charged {daysAgo === 0 ? 'today' : daysAgo === 1 ? 'yesterday' : `${daysAgo}d ago`}
                         </ThemedText>
                       );
@@ -632,10 +641,10 @@ export default function SubscriptionsScreen() {
                   </View>
                 </View>
                 <View style={{ alignItems: 'flex-end', minWidth: 78 }}>
-                  <ThemedText style={{ fontSize: FontSize.input, fontWeight: FontWeight.regular, color: Colors.text }}>
+                  <ThemedText style={{ fontSize: FontSize.input, fontFamily: Font.mono, color: LP.text }}>
                     ${withTax(toCAD(item.cost, item.currency), province).toFixed(2)}
                   </ThemedText>
-                  <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                  <ThemedText style={{ fontFamily: Font.mono, fontSize: FontSize.small, color: LP.textSecondary }}>
                     {parseDateOnly(item.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
                   </ThemedText>
                 </View>

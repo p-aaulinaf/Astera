@@ -1,4 +1,4 @@
-import { Colors } from '@/constants/colors';
+import { LP } from '@/styles/editorial-theme';
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 
@@ -7,11 +7,11 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: true,
-        tabBarActiveTintColor: Colors.accent,
-        tabBarInactiveTintColor: Colors.textSecondary,
-        tabBarStyle: { backgroundColor: Colors.cardBackground, borderTopColor: Colors.cardBorder },
-        headerStyle: { backgroundColor: Colors.cardBackground },
-        headerTintColor: Colors.text,
+        tabBarActiveTintColor: LP.accent,
+        tabBarInactiveTintColor: LP.textSecondary,
+        tabBarStyle: { backgroundColor: LP.cardBackground, borderTopColor: LP.cardBorder },
+        headerStyle: { backgroundColor: LP.cardBackground },
+        headerTintColor: LP.text,
       }}
     >
       <Tabs.Screen
@@ -45,13 +45,24 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="settings"
+        name="insights"
         options={{
-          title: 'Account',
+          title: 'Insights',
           headerShown: false,
           tabBarIcon: ({ color, size, focused }) => (
-            <Ionicons name={focused ? 'person-circle' : 'person-circle-outline'} size={size + 4} color={color} />
+            <Ionicons name={focused ? 'bar-chart' : 'bar-chart-outline'} size={size} color={color} />
           ),
+        }}
+      />
+      {/* Settings/Account stays a real route (the header avatar links here on
+          every tab) but is hidden from the tab bar itself -- href: null keeps
+          it navigable via router.push without expo-router auto-generating a
+          fifth tab for it. */}
+      <Tabs.Screen
+        name="settings"
+        options={{
+          href: null,
+          headerShown: false,
         }}
       />
     </Tabs>

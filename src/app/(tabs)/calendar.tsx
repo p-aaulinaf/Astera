@@ -2,14 +2,13 @@ import { AppHeader } from '@/components/app-header';
 import { SkeletonRow } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Colors } from '@/constants/colors';
-import { FontSize, FontWeight, Spacing } from '@/constants/theme';
+import { FontSize, Radius, Spacing } from '@/constants/theme';
 import { formatDateOnly, parseDateOnly, rollForwardIfPast, toCAD } from '@/lib/dates';
 import { getLocalLogoAsset, getLogoOverrideColor } from '@/lib/subscriptionIcons';
 import { convertExpiredTrials } from '@/lib/subscriptionMaintenance';
 import { supabase } from '@/lib/supabase';
 import { ProvinceCode, withTax } from '@/lib/taxRates';
-import { shared } from '@/styles/shared';
+import { editorialGradient, Font, LP, editorialShared as shared } from '@/styles/editorial-theme';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
@@ -30,11 +29,11 @@ type Subscription = {
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
-  Streaming: Colors.chartGreen,
+  Streaming: LP.chartGreen,
   Sports: '#8E2A3B',
-  Music: Colors.chartTeal,
+  Music: LP.chartTeal,
   'Cloud Storage': '#5C7AA0',
-  'AI Tools': Colors.accent,
+  'AI Tools': LP.accent,
   Productivity: '#4A7D63',
   'Creative Software': '#B25A3E',
   Gaming: '#3D5A80',
@@ -53,7 +52,7 @@ const CATEGORY_COLORS: Record<string, string> = {
   Membership: '#4a7d63',
   Software: '#3d8a95',
   Shopping: '#8A7355',
-  Other: Colors.textSecondary,
+  Other: LP.textSecondary,
 };
 
 const WEEKDAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -64,6 +63,29 @@ function initials(name: string) {
 
 function sameDay(a: Date, b: Date) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+// Small bordered square icon-button used for the month prev/next controls --
+// matches the mock's nav buttons instead of plain "‹ ›" text floating next
+// to the title.
+function NavButton({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={8}
+      style={{
+        width: 32,
+        height: 32,
+        borderRadius: 10,
+        borderWidth: 0.5,
+        borderColor: LP.cardBorder,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <ThemedText style={{ color: LP.textSecondary, fontFamily: Font.sans, fontSize: 14 }}>{label}</ThemedText>
+    </Pressable>
+  );
 }
 
 export default function CalendarScreen() {
@@ -114,7 +136,8 @@ export default function CalendarScreen() {
     return map;
   }, [subscriptions]);
 
-  const monthLabel = visibleMonth.toLocaleDateString('en-CA', { month: 'long', year: 'numeric' });
+  const monthLabel = visibleMonth.toLocaleDateString('en-CA', { month: 'long' });
+  const yearLabel = visibleMonth.getFullYear();
 
   const weeks = useMemo(() => {
     const year = visibleMonth.getFullYear();
@@ -162,175 +185,214 @@ export default function CalendarScreen() {
     .sort((a, b) => parseDateOnly(a.next_charge_date).getTime() - parseDateOnly(b.next_charge_date).getTime())
     .slice(0, 8);
 
+  // Heaviest 7-day window over the next ~8 weeks -- a rolling scan rather than
+  // fixed calendar weeks, so "Aug 9-14 is heaviest" reflects wherever charges
+  // actually cluster, not just whichever Sun-Sat bucket they happen to fall in.
+  // Only surfaces when 2+ renewals land in that window, same bar the mock's
+  // copy implies ("Two renewals could move past payday" needs two).
+  const heaviestWeek = useMemo(() => {
+    let best: { start: Date; end: Date; total: number; count: number } | null = null;
+    for (let i = 0; i < 56; i++) {
+      const start = new Date(today);
+      start.setDate(start.getDate() + i);
+      const end = new Date(start);
+      end.setDate(end.getDate() + 6);
+
+      const inWindow = subscriptions.filter((sub) => {
+        const d = parseDateOnly(sub.next_charge_date);
+        return d >= start && d <= end;
+      });
+      if (inWindow.length < 2) continue;
+
+      const total = inWindow.reduce((sum, sub) => sum + withTax(toCAD(sub.cost, sub.currency), province), 0);
+      if (!best || total > best.total) {
+        best = { start, end, total, count: inWindow.length };
+      }
+    }
+    return best;
+  }, [subscriptions, today, province]);
+
   return (
-    <ThemedView style={{ flex: 1, backgroundColor: Colors.background }}>
+    <ThemedView style={{ flex: 1, backgroundColor: LP.background }}>
       <LinearGradient
-        colors={['#F2DDC4', '#F7E7D8', '#FBF3EC', 'rgba(251, 243, 236, 0)']}
+        colors={editorialGradient}
         locations={[0, 0.3, 0.65, 1]}
         start={{ x: 0, y: 0 }}
         end={{ x: 0, y: 1 }}
         style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '40%' }}
         pointerEvents="none"
       />
-      <ScrollView contentContainerStyle={{ padding: Spacing.xl, paddingTop: insets.top + Spacing.xl, gap: Spacing.xxl, paddingBottom: 60 }}>
+      <ScrollView contentContainerStyle={{ padding: Spacing.xl, paddingTop: insets.top + Spacing.xl, gap: 22, paddingBottom: 60 }}>
         <AppHeader />
-        <View style={{ alignItems: 'center' }}>
-          <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-            Calendar
-          </ThemedText>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md }}>
-            <Pressable onPress={() => goToMonth(-1)} hitSlop={10}>
-              <ThemedText style={{ color: Colors.textSecondary, fontSize: 20 }}>‹</ThemedText>
-            </Pressable>
-            <ThemedText type="title" style={{ color: Colors.text, fontSize: 24 }}>
-              {monthLabel}
-            </ThemedText>
-            <Pressable onPress={() => goToMonth(1)} hitSlop={10}>
-              <ThemedText style={{ color: Colors.textSecondary, fontSize: 20 }}>›</ThemedText>
-            </Pressable>
+
+        <View style={{ gap: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
+            <View style={{ gap: 8 }}>
+              <ThemedText style={{ fontFamily: Font.monoMedium, fontSize: 10, letterSpacing: 1.4, textTransform: 'uppercase', color: LP.textSecondary }}>
+                Charge calendar
+              </ThemedText>
+              <ThemedText style={{ fontFamily: Font.serif, fontSize: 30, lineHeight: 36, color: LP.text }}>
+                {monthLabel} <ThemedText style={{ fontFamily: Font.serifItalic, fontSize: 30, lineHeight: 36, color: LP.text }}>{yearLabel}</ThemedText>
+              </ThemedText>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 7 }}>
+              <NavButton label="‹" onPress={() => goToMonth(-1)} />
+              <NavButton label="›" onPress={() => goToMonth(1)} />
+            </View>
           </View>
-          <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary, marginTop: 2 }}>
-            {monthCharges.length === 0
-              ? 'Nothing renewing this month'
-              : monthCharges.length === 1
-              ? `$${monthTotal.toFixed(2)} renewing this month`
-              : `$${monthTotal.toFixed(2)} across ${monthCharges.length} renewals this month`}
-          </ThemedText>
+
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'baseline',
+              justifyContent: 'space-between',
+              paddingBottom: 16,
+              marginTop: 14,
+              borderBottomWidth: 0.5,
+              borderBottomColor: LP.cardBorder,
+            }}
+          >
+            <ThemedText style={{ fontFamily: Font.serif, fontSize: 24, lineHeight: 30, color: LP.text }}>
+              ${monthTotal.toFixed(2)}
+              <ThemedText style={{ fontFamily: Font.sans, fontSize: 11, color: LP.textSecondary }}>
+                {' '}across {monthCharges.length} charge{monthCharges.length === 1 ? '' : 's'}
+              </ThemedText>
+            </ThemedText>
+          </View>
         </View>
 
-        <View style={[shared.card, { padding: Spacing.md, gap: 4 }]}>
-          <View style={{ flexDirection: 'row' }}>
+        <View>
+          <View style={{ flexDirection: 'row', marginBottom: 6 }}>
             {WEEKDAY_LABELS.map((label, i) => (
               <View key={`${label}-${i}`} style={{ flex: 1, alignItems: 'center' }}>
-                <ThemedText style={{ fontSize: 11, color: Colors.textSecondary, fontWeight: FontWeight.semibold }}>
+                <ThemedText style={{ fontSize: 9, color: LP.textSecondary, fontFamily: Font.mono, letterSpacing: 1 }}>
                   {label}
                 </ThemedText>
               </View>
             ))}
           </View>
 
-          {weeks.map((row, i) => (
-            <View key={i} style={{ flexDirection: 'row' }}>
-              {row.map((date, j) => {
-                if (!date) return <View key={j} style={{ flex: 1, aspectRatio: 1 }} />;
-                const key = formatDateOnly(date);
-                const charges = chargesByDay.get(key) ?? [];
-                const isToday = sameDay(date, today);
-                const isSelected = sameDay(date, selectedDate);
-                // Dot color reflects the day's category rather than a generic
-                // trial/non-trial split, reusing the same category colors used
-                // everywhere else in the app (the category badges, etc).
-                const dotColor = charges.length > 0 ? CATEGORY_COLORS[charges[0].category] ?? Colors.textSecondary : 'transparent';
-                const circleSize = isToday ? 36 : 32;
+          <View style={{ gap: 5 }}>
+            {weeks.map((row, i) => (
+              <View key={i} style={{ flexDirection: 'row', gap: 5 }}>
+                {row.map((date, j) => {
+                  if (!date) return <View key={j} style={{ flex: 1, aspectRatio: 1 }} />;
+                  const key = formatDateOnly(date);
+                  const charges = chargesByDay.get(key) ?? [];
+                  const isToday = sameDay(date, today);
+                  const isSelected = sameDay(date, selectedDate);
 
-                return (
-                  <Pressable
-                    key={j}
-                    onPress={() => setSelectedDate(date)}
-                    style={{ flex: 1, aspectRatio: 1, alignItems: 'center', justifyContent: 'center' }}
-                  >
-                    <View
+                  return (
+                    <Pressable
+                      key={j}
+                      onPress={() => setSelectedDate(date)}
                       style={{
-                        width: circleSize,
-                        height: circleSize,
-                        borderRadius: circleSize / 2,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        backgroundColor: isSelected ? Colors.accent : 'transparent',
-                        borderWidth: isToday ? (isSelected ? 2 : 1.5) : 0,
-                        borderColor: isToday ? (isSelected ? Colors.white : Colors.accent) : 'transparent',
-                        ...(isToday
-                          ? {
-                              shadowColor: Colors.accent,
-                              shadowOffset: { width: 0, height: isSelected ? 2 : 0 },
-                              shadowOpacity: isSelected ? 0.35 : 0.2,
-                              shadowRadius: isSelected ? 5 : 3,
-                              elevation: isSelected ? 4 : 2,
-                            }
-                          : null),
+                        flex: 1,
+                        aspectRatio: 1,
+                        borderRadius: 10,
+                        padding: 5,
+                        backgroundColor: isSelected ? LP.accent : LP.cardBackground,
+                        borderWidth: isToday ? 1.5 : 0.5,
+                        borderColor: isToday ? LP.accent : LP.cardBorder,
+                        justifyContent: 'space-between',
                       }}
                     >
                       <ThemedText
                         style={{
-                          fontSize: isToday ? 14 : 13,
-                          color: isSelected ? Colors.white : Colors.text,
-                          fontWeight: isToday ? FontWeight.bold : FontWeight.regular,
+                          fontFamily: Font.mono,
+                          fontSize: 11,
+                          color: isSelected ? LP.white : LP.text,
                         }}
                       >
                         {date.getDate()}
                       </ThemedText>
-                    </View>
-                    <View
-                      style={{
-                        width: 4,
-                        height: 4,
-                        borderRadius: 2,
-                        marginTop: 2,
-                        backgroundColor: dotColor,
-                      }}
-                    />
-                  </Pressable>
-                );
-              })}
-            </View>
-          ))}
+                      {charges.length > 0 && (
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 2 }}>
+                          {charges.slice(0, 4).map((c) => (
+                            <View
+                              key={c.id}
+                              style={{
+                                width: 4,
+                                height: 4,
+                                borderRadius: 2,
+                                backgroundColor: isSelected ? LP.white : CATEGORY_COLORS[c.category] ?? LP.textSecondary,
+                              }}
+                            />
+                          ))}
+                        </View>
+                      )}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
         </View>
 
-        <View>
-          <ThemedText style={[shared.sectionLabel, { marginBottom: Spacing.sm }]}>
-            {sameDay(selectedDate, today)
-              ? 'Today'
-              : selectedDate.toLocaleDateString('en-CA', { weekday: 'long', month: 'short', day: 'numeric' })}
-          </ThemedText>
+        <View
+          style={{
+            borderRadius: Radius.hero,
+            backgroundColor: LP.cardBackground,
+            borderWidth: 0.5,
+            borderColor: LP.cardBorder,
+            padding: Spacing.lg,
+            gap: 14,
+          }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+            <ThemedText style={{ fontFamily: Font.monoMedium, fontSize: 10, letterSpacing: 1.4, textTransform: 'uppercase', color: LP.textSecondary }}>
+              {sameDay(selectedDate, today)
+                ? 'Today'
+                : selectedDate.toLocaleDateString('en-CA', { weekday: 'long', month: 'short', day: 'numeric' })}
+            </ThemedText>
+            <ThemedText style={{ fontFamily: Font.serif, fontSize: 18, lineHeight: 24, color: LP.text }}>
+              ${selectedCharges.reduce((sum, sub) => sum + withTax(toCAD(sub.cost, sub.currency), province), 0).toFixed(2)}
+            </ThemedText>
+          </View>
 
           {selectedCharges.length === 0 ? (
-            <View style={[shared.card, { alignItems: 'center', paddingVertical: Spacing.lg }]}>
-              <ThemedText style={{ color: Colors.textSecondary, fontSize: FontSize.small }}>
-                Nothing charging this day
-              </ThemedText>
-            </View>
+            <ThemedText style={{ fontFamily: Font.sans, fontSize: FontSize.small, color: LP.textSecondary }}>
+              Nothing bills this day.
+            </ThemedText>
           ) : (
-            <View style={{ gap: Spacing.sm }}>
+            <View style={{ gap: 11 }}>
               {selectedCharges.map((sub) => (
-                <Pressable key={sub.id} style={shared.row} onPress={() => router.push(`/subscription/${sub.id}`)}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, flex: 1 }}>
-                    <View
-                      style={{
-                        width: 36,
-                        height: 36,
-                        borderRadius: 18,
-                        backgroundColor: getLocalLogoAsset(sub.name) ? Colors.cardBackground : (sub.domain && !getLogoOverrideColor(sub.name)) ? Colors.cardBackground : (getLogoOverrideColor(sub.name) ?? CATEGORY_COLORS[sub.category] ?? Colors.textSecondary),
-                        borderWidth: (getLocalLogoAsset(sub.name) || (sub.domain && !getLogoOverrideColor(sub.name))) ? 0.5 : 0,
-                        borderColor: Colors.cardBorder,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      {getLocalLogoAsset(sub.name) ? (
-                        <Image source={getLocalLogoAsset(sub.name)!} style={{ width: 36 * 0.68, height: 36 * 0.68 }} resizeMode="contain" />
-                      ) : (sub.domain && !getLogoOverrideColor(sub.name)) ? (
-                        <Image
-                          source={{ uri: `https://www.google.com/s2/favicons?domain=${sub.domain}&sz=128` }}
-                          style={{ width: 36, height: 36 }}
-                          resizeMode="cover"
-                        />
-                      ) : (
-                        <ThemedText style={{ color: Colors.white, fontWeight: FontWeight.semibold, fontSize: FontSize.small }}>
-                          {initials(sub.name)}
-                        </ThemedText>
-                      )}
-                    </View>
-                    <View style={{ gap: 2, flex: 1 }}>
-                      <ThemedText style={{ color: Colors.text, fontWeight: FontWeight.semibold }}>
-                        {sub.name}{sub.is_trial ? ' (trial)' : ''}
+                <Pressable
+                  key={sub.id}
+                  onPress={() => router.push(`/subscription/${sub.id}`)}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}
+                >
+                  <View
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: 8,
+                      backgroundColor: getLocalLogoAsset(sub.name) ? LP.cardBackground : (sub.domain && !getLogoOverrideColor(sub.name)) ? LP.cardBackground : (getLogoOverrideColor(sub.name) ?? CATEGORY_COLORS[sub.category] ?? LP.textSecondary),
+                      borderWidth: (getLocalLogoAsset(sub.name) || (sub.domain && !getLogoOverrideColor(sub.name))) ? 0.5 : 0,
+                      borderColor: LP.cardBorder,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {getLocalLogoAsset(sub.name) ? (
+                      <Image source={getLocalLogoAsset(sub.name)!} style={{ width: 28 * 0.68, height: 28 * 0.68 }} resizeMode="contain" />
+                    ) : (sub.domain && !getLogoOverrideColor(sub.name)) ? (
+                      <Image
+                        source={{ uri: `https://www.google.com/s2/favicons?domain=${sub.domain}&sz=128` }}
+                        style={{ width: 28, height: 28 }}
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <ThemedText style={{ color: LP.white, fontFamily: Font.sansSemibold, fontSize: 11 }}>
+                        {initials(sub.name)}
                       </ThemedText>
-                      <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
-                        {sub.category} · {sameDay(selectedDate, today) ? 'Today' : selectedDate.toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
-                      </ThemedText>
-                    </View>
+                    )}
                   </View>
-                  <ThemedText style={{ color: Colors.accent, fontWeight: FontWeight.semibold }}>
+                  <ThemedText style={{ flex: 1, fontFamily: Font.sansMedium, fontSize: 13, color: LP.text }} numberOfLines={1}>
+                    {sub.name}{sub.is_trial ? ' (trial)' : ''}
+                  </ThemedText>
+                  <ThemedText style={{ fontFamily: Font.mono, fontSize: 12.5, color: LP.text }}>
                     ${withTax(toCAD(sub.cost, sub.currency), province).toFixed(2)}
                   </ThemedText>
                 </Pressable>
@@ -338,6 +400,27 @@ export default function CalendarScreen() {
             </View>
           )}
         </View>
+
+        {heaviestWeek && (
+          <View
+            style={{
+              borderRadius: Radius.lg,
+              backgroundColor: LP.accentSoft,
+              borderWidth: 1,
+              borderColor: LP.accentBorder,
+              padding: Spacing.lg,
+            }}
+          >
+            <ThemedText style={{ fontFamily: Font.serif, fontSize: 15, lineHeight: 21, color: LP.text }}>
+              {heaviestWeek.start.toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}–
+              {heaviestWeek.end.toLocaleDateString('en-CA', { day: 'numeric' })} is your heaviest week at{' '}
+              <ThemedText style={{ fontFamily: Font.serifItalic, fontSize: 15, lineHeight: 21, color: LP.accent }}>
+                ${heaviestWeek.total.toFixed(2)}
+              </ThemedText>
+              . {heaviestWeek.count} renewals could move past payday.
+            </ThemedText>
+          </View>
+        )}
 
         <View>
           <ThemedText style={[shared.sectionLabel, { marginBottom: Spacing.sm }]}>Upcoming renewals</ThemedText>
@@ -360,20 +443,20 @@ export default function CalendarScreen() {
                     }}
                   >
                     <View style={{ gap: 2, flex: 1 }}>
-                      <ThemedText style={{ color: Colors.text, fontWeight: FontWeight.semibold }}>
+                      <ThemedText style={{ color: LP.text, fontFamily: Font.sansSemibold }}>
                         {sub.name}{sub.is_trial ? ' (trial)' : ''}
                       </ThemedText>
-                      <ThemedText style={{ fontSize: FontSize.small, color: Colors.textSecondary }}>
+                      <ThemedText style={{ fontSize: FontSize.small, fontFamily: Font.mono, color: LP.textSecondary }}>
                         {parseDateOnly(sub.next_charge_date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
                       </ThemedText>
                     </View>
-                    <ThemedText style={{ color: Colors.accent, fontWeight: FontWeight.semibold }}>
+                    <ThemedText style={{ color: LP.accent, fontFamily: Font.mono }}>
                       ${withTax(toCAD(sub.cost, sub.currency), province).toFixed(2)}
                     </ThemedText>
                   </Pressable>
                 ))}
                 {upcoming.length === 0 && (
-                  <ThemedText style={{ color: Colors.textSecondary, textAlign: 'center', fontSize: FontSize.small, marginTop: Spacing.sm }}>
+                  <ThemedText style={{ color: LP.textSecondary, fontFamily: Font.sans, textAlign: 'center', fontSize: FontSize.small, marginTop: Spacing.sm }}>
                     No upcoming charges.
                   </ThemedText>
                 )}
